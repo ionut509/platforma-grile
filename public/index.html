@@ -68,7 +68,7 @@
       <div class="hub-hero">
         <div class="hero-kicker" id="hub-kicker">SESIUNE EXAMENE</div>
         <h1 class="hero-title" id="hub-title">Alege materia</h1>
-        <p class="hero-desc" id="hub-desc">Selectează o disciplină pentru simulare examen, practică cu timer sau mod studiu pe capitole.</p>
+        <p class="hero-desc" id="hub-desc">Selectează o disciplină pentru simulare examen, practică cu timer sau Study &amp; Swipe pe capitole.</p>
       </div>
 
       <div id="hub-scroll-area" class="hub-scroll-area">
@@ -144,8 +144,10 @@
 
           <div id="sim-settings-collapse" class="sim-settings-collapse">
             <div class="sim-settings-inner">
-              <div class="field-label">NUMĂR ÎNTREBĂRI</div>
-              <div id="random-count-chips" class="chip-row"></div>
+              <div class="sim-count-group">
+                <div class="field-label">NUMĂR ÎNTREBĂRI</div>
+                <div id="random-count-chips" class="chip-row"></div>
+              </div>
 
               <div class="toggle-group">
                 <label class="ios-switch-row">
@@ -204,6 +206,10 @@
           <div class="quiz-hud glass-card">
             <div class="hud-top">
               <div class="hud-left">
+                <button id="btn-quiz-back-cats" class="glass-pill-btn quiz-cats-btn hidden" type="button" aria-label="Înapoi la capitole">
+                  <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+                  <span>Capitole</span>
+                </button>
                 <span class="pill-tag" id="q-cat">Categorie</span>
                 <span class="muted-text-xs" id="q-src"></span>
               </div>
@@ -310,7 +316,7 @@
       <!-- Sub-view A: Chapter selector + Search -->
       <div id="study-chapters-panel">
         <div class="glass-card" style="margin-bottom: 14px;">
-          <h2 class="section-h2" id="study-subj-title" style="margin-bottom: 6px;">Mod Studiu</h2>
+          <h2 class="section-h2" id="study-subj-title" style="margin-bottom: 6px;">Study &amp; Swipe</h2>
           <p class="muted-text-sm" style="margin-bottom: 12px;">Alege capitolul dorit pentru a răsfoi grilele cu swipe, răspunsul corect și explicația completă.</p>
           <div class="study-filter-bar">
             <input type="search" id="study-search" class="ios-input" placeholder="Caută în enunț, cod sau variante...">
@@ -392,6 +398,24 @@
     </div>
   </div>
 
+  <!-- ACTIVE REAL EXAM EXIT CONFIRMATION -->
+  <div id="exam-exit-backdrop" class="modal-backdrop exam-exit-backdrop hidden">
+    <div class="glass-modal exam-exit-modal" role="dialog" aria-modal="true" aria-labelledby="exam-exit-title" aria-describedby="exam-exit-subtitle">
+      <button id="btn-close-exam-exit" class="exam-exit-close" type="button" aria-label="Închide și revino la examen">×</button>
+      <h2 class="exam-exit-title" id="exam-exit-title">Ești sigur că vrei să pleci?</h2>
+      <p class="exam-exit-subtitle" id="exam-exit-subtitle">Tot progresul va fi pierdut.</p>
+      <div id="exam-exit-slider" class="exam-exit-slider" role="slider" tabindex="0" aria-label="Glisează pentru a părăsi examenul" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="Glisează spre Da">
+        <div class="exam-exit-glow" aria-hidden="true"></div>
+        <div id="exam-exit-fill" class="exam-exit-fill" aria-hidden="true"></div>
+        <span id="exam-exit-label" class="exam-exit-label">Glisează spre Da</span>
+        <span id="exam-exit-target" class="exam-exit-target" aria-hidden="true">Da</span>
+        <span id="exam-exit-thumb" class="exam-exit-thumb" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+        </span>
+      </div>
+    </div>
+  </div>
+
   <!-- KPI DETAIL MODAL -->
   <div id="kpi-backdrop" class="modal-backdrop hidden">
     <div class="glass-modal glass-modal-wide" role="dialog" aria-modal="true" aria-labelledby="kpi-modal-title">
@@ -440,7 +464,7 @@
           <button id="auth-tab-register" class="seg-btn" type="button">Creare cont</button>
         </div>
 
-        <form id="auth-form" class="auth-form">
+        <form id="auth-form" class="auth-form" novalidate>
           <label class="auth-field">
             <span>Nume utilizator</span>
             <input type="text" id="auth-username" class="ios-input" autocomplete="username" placeholder="ex: ionut" required>
@@ -475,7 +499,7 @@
         <div class="google-local-note muted-text-xs">
           Previzualizare locală — în producție pe Netlify autentificarea folosește Google OAuth oficial.
         </div>
-        <form id="google-local-form" class="auth-form">
+        <form id="google-local-form" class="auth-form" novalidate>
           <label class="auth-field">
             <span>Email Google</span>
             <input type="email" id="google-local-email" class="ios-input" autocomplete="email" placeholder="ex: nume@gmail.com" required>

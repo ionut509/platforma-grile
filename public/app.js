@@ -8,6 +8,24 @@
   const OFFLINE_DB_KEY = 'grile_offline_db_v1';
   const CHAPTER_PROG_KEY = 'grile_chapter_quiz_v1';
   const IS_FILE = window.location.protocol === 'file:';
+  let chapterStoreCache = null;
+  let chapterStoreWriteTimer = null;
+  let examExitDrag = null;
+  let examExitProgress = 0;
+  let examExitMaxTravel = 0;
+  let examExitColors = null;
+  let examExitRaf = 0;
+  let pendingExamExitProgress = 0;
+  let subjectHeroAnimations = [];
+  let subjectHeroLayer = null;
+  let heroNavAnimations = [];
+  let heroNavToken = 0;
+  let morphHiddenElements = [];
+  let activeHeroTarget = null;
+  let backdropSeq = 0;
+  const backdropCloseStates = new WeakMap();
+  const bubbleAnimations = new WeakMap();
+  const activeBubbleAnimations = new Set();
 
   const appState = {
     view: 'hub',
@@ -77,33 +95,55 @@
   }
 
   function getChapterScopeKey() {
-    if (!appState.user) return 'guest';
+    if (!appState.user) return null;
     if (appState.user.provider === 'google' && appState.user.email) {
       return 'g:' + String(appState.user.email).toLowerCase();
     }
     return appState.user.username
       ? ('u:' + String(appState.user.username).toLowerCase())
-      : 'guest';
+      : null;
   }
 
   function readChapterStore() {
+    if (chapterStoreCache) return chapterStoreCache;
     try {
       const raw = localStorage.getItem(CHAPTER_PROG_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') return parsed;
+        if (parsed && typeof parsed === 'object') {
+          if (Object.prototype.hasOwnProperty.call(parsed, 'guest')) {
+            delete parsed.guest;
+            try { localStorage.setItem(CHAPTER_PROG_KEY, JSON.stringify(parsed)); } catch (_) {}
+          }
+          chapterStoreCache = parsed;
+          return chapterStoreCache;
+        }
       }
     } catch (_) {}
-    return {};
+    chapterStoreCache = {};
+    return chapterStoreCache;
   }
 
   function writeChapterStore(store) {
-    try { localStorage.setItem(CHAPTER_PROG_KEY, JSON.stringify(store)); } catch (_) {}
+    if (store && Object.prototype.hasOwnProperty.call(store, 'guest')) delete store.guest;
+    chapterStoreCache = store;
+    if (chapterStoreWriteTimer) clearTimeout(chapterStoreWriteTimer);
+    chapterStoreWriteTimer = setTimeout(flushChapterStore, 120);
+  }
+
+  function flushChapterStore() {
+    if (chapterStoreWriteTimer) {
+      clearTimeout(chapterStoreWriteTimer);
+      chapterStoreWriteTimer = null;
+    }
+    try { localStorage.setItem(CHAPTER_PROG_KEY, JSON.stringify(chapterStoreCache || {})); } catch (_) {}
   }
 
   function getChapterAnsweredSet(subjectKey) {
+    const scopeKey = getChapterScopeKey();
+    if (!scopeKey) return new Set();
     const store = readChapterStore();
-    const scope = store[getChapterScopeKey()];
+    const scope = store[scopeKey];
     const ids = scope && Array.isArray(scope[subjectKey]) ? scope[subjectKey] : [];
     return new Set(ids);
   }
@@ -117,8 +157,9 @@
   }
 
   function markChapterQuestionAnswered(subjectKey, qId, isCorrect) {
-    const store = readChapterStore();
     const scopeKey = getChapterScopeKey();
+    if (!scopeKey || !appState.user) return;
+    const store = readChapterStore();
     if (!store[scopeKey] || typeof store[scopeKey] !== 'object') store[scopeKey] = {};
     const curIds = Array.isArray(store[scopeKey][subjectKey]) ? store[scopeKey][subjectKey] : [];
     if (!curIds.includes(qId)) {
@@ -127,34 +168,33 @@
       writeChapterStore(store);
     }
 
-    if (appState.user) {
-      if (!appState.progress[subjectKey]) {
-        appState.progress[subjectKey] = { masteredIds: [], wrongIds: [], studiedIds: [], bestPct: null, sessionsCount: 0 };
-      }
-      const sp = appState.progress[subjectKey];
-      const masteredSet = new Set(Array.isArray(sp.masteredIds) ? sp.masteredIds : []);
-      const wrongSet = new Set(Array.isArray(sp.wrongIds) ? sp.wrongIds : []);
-      if (isCorrect) {
-        masteredSet.add(qId);
-        wrongSet.delete(qId);
-      } else {
-        wrongSet.add(qId);
-        masteredSet.delete(qId);
-      }
-      sp.masteredIds = [...masteredSet];
-      sp.wrongIds = [...wrongSet];
-
-      if (appState.chapterSaveTimer) clearTimeout(appState.chapterSaveTimer);
-      appState.chapterSaveTimer = setTimeout(() => {
-        appState.chapterSaveTimer = null;
-        syncProgressToServer(subjectKey);
-      }, 250);
+    if (!appState.progress[subjectKey]) {
+      appState.progress[subjectKey] = { masteredIds: [], wrongIds: [], studiedIds: [], bestPct: null, sessionsCount: 0 };
     }
+    const sp = appState.progress[subjectKey];
+    const masteredSet = new Set(Array.isArray(sp.masteredIds) ? sp.masteredIds : []);
+    const wrongSet = new Set(Array.isArray(sp.wrongIds) ? sp.wrongIds : []);
+    if (isCorrect) {
+      masteredSet.add(qId);
+      wrongSet.delete(qId);
+    } else {
+      wrongSet.add(qId);
+      masteredSet.delete(qId);
+    }
+    sp.masteredIds = [...masteredSet];
+    sp.wrongIds = [...wrongSet];
+
+    if (appState.chapterSaveTimer) clearTimeout(appState.chapterSaveTimer);
+    appState.chapterSaveTimer = setTimeout(() => {
+      appState.chapterSaveTimer = null;
+      syncProgressToServer(subjectKey);
+    }, 250);
   }
 
   function resetChapterQuestions(subjectKey, questionIdsOrNull) {
-    const store = readChapterStore();
     const scopeKey = getChapterScopeKey();
+    if (!scopeKey) return;
+    const store = readChapterStore();
     const scope = store[scopeKey];
     if (!scope || !Array.isArray(scope[subjectKey])) return;
 
@@ -195,6 +235,492 @@
   // ---------------- THEME & LIQUID MOTION HELPERS ----------------
   function prefersReducedMotion() {
     return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  function revealHeroElement(el) {
+    if (!el) return;
+    el.style.transition = 'none';
+    el.style.setProperty('--scroll-opacity', '1');
+    el.style.setProperty('--scroll-scale', '1');
+    el.classList.remove('hero-morph-hidden');
+    el.style.opacity = '1';
+    void el.offsetWidth;
+  }
+
+  function finishHeroElementReveal(el) {
+    if (!el) return;
+    void el.offsetWidth;
+    el.style.removeProperty('transition');
+    el.style.removeProperty('opacity');
+    el.style.removeProperty('transform');
+  }
+
+  function cancelSubjectHeroTransition(includeNav) {
+    subjectHeroAnimations.forEach((animation) => animation.cancel());
+    subjectHeroAnimations = [];
+    subjectHeroLayer?.remove();
+    subjectHeroLayer = null;
+    if (morphHiddenElements.length) {
+      morphHiddenElements.forEach((el) => {
+        revealHeroElement(el);
+        finishHeroElementReveal(el);
+      });
+      morphHiddenElements = [];
+    }
+    activeHeroTarget = null;
+    if (includeNav === false) return;
+    heroNavToken++;
+    heroNavAnimations.forEach((animation) => animation.cancel());
+    heroNavAnimations = [];
+    const navLeft = document.querySelector('.nav-left');
+    navLeft?.classList.remove('hero-nav-crossfade');
+    navLeft?.style.removeProperty('--hero-nav-width');
+    navLeft?.style.removeProperty('--hero-nav-height');
+    if (navLeft) {
+      $('btn-nav-back')?.style.removeProperty('width');
+      $('nav-brand').classList.toggle('hidden', appState.view !== 'hub');
+      $('btn-nav-back').classList.toggle('hidden', appState.view === 'hub');
+    }
+  }
+
+  function cancelAllTransitions(includeNav) {
+    cancelSubjectHeroTransition(includeNav);
+    activeBubbleAnimations.forEach((animation) => animation.cancel());
+    activeBubbleAnimations.clear();
+  }
+
+  function snapshotHeroElement(element) {
+    if (!element || !element.isConnected) return null;
+    const rect = element.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    const style = getComputedStyle(element);
+    return {
+      rect,
+      radius: parseFloat(style.borderTopLeftRadius) || 24,
+      fontSize: parseFloat(style.fontSize) || 16
+    };
+  }
+
+  function captureHeroLower(cardEl, cardRect, isSubjectHero) {
+    if (!cardEl || !cardRect || !cardRect.width) return null;
+    if (isSubjectHero) {
+      const prog = cardEl.querySelector('#subj-progress-area');
+      const snap = snapshotHeroElement(prog);
+      if (!snap) return null;
+      const clone = prog.cloneNode(true);
+      clone.removeAttribute('id');
+      clone.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
+      return {
+        clone,
+        relLeft: snap.rect.left - cardRect.left,
+        relTop: snap.rect.top - cardRect.top,
+        width: snap.rect.width
+      };
+    }
+    const metaEl = cardEl.querySelector('.subj-card-meta');
+    const progEl = metaEl ? metaEl.nextElementSibling : null;
+    const metaSnap = snapshotHeroElement(metaEl);
+    if (!metaSnap) return null;
+    const wrap = document.createElement('div');
+    const cardStyle = getComputedStyle(cardEl);
+    const gap = parseFloat(cardStyle.rowGap || cardStyle.gap) || 14;
+    wrap.style.display = 'flex';
+    wrap.style.flexDirection = 'column';
+    wrap.style.gap = gap + 'px';
+    wrap.appendChild(metaEl.cloneNode(true));
+    if (progEl) wrap.appendChild(progEl.cloneNode(true));
+    wrap.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
+    return {
+      clone: wrap,
+      relLeft: metaSnap.rect.left - cardRect.left,
+      relTop: metaSnap.rect.top - cardRect.top,
+      width: metaSnap.rect.width
+    };
+  }
+
+  function captureHomeSubjectMorph(sourceCard, direction) {
+    const opening = direction === 'open';
+    const source = snapshotHeroElement(sourceCard);
+    if (!source) return null;
+    const parts = opening
+      ? [
+          captureHeroPart(sourceCard.querySelector('.subj-icon-box'), '.subj-icon-lg', 'icon'),
+          captureHeroPart(sourceCard.querySelector('.subj-card-title'), '#subj-title', 'title'),
+          captureHeroPart(sourceCard.querySelector('.subj-card-summary'), '#subj-desc', 'desc')
+        ]
+      : [
+          captureHeroPart(sourceCard.querySelector('.subj-icon-lg'), '.subj-icon-box', 'icon'),
+          captureHeroPart(sourceCard.querySelector('#subj-title'), '.subj-card-title', 'title'),
+          captureHeroPart(sourceCard.querySelector('#subj-desc'), '.subj-card-summary', 'desc')
+        ];
+    const outgoing = [];
+    if (opening) {
+      const homeHeroEl = $('view-hub').querySelector('.hub-hero');
+      const homeHero = snapshotHeroElement(homeHeroEl);
+      if (homeHero) outgoing.push({ clone: homeHeroEl.cloneNode(true), snapshot: homeHero });
+      document.querySelectorAll('#hub-subjects .subject-rect-card').forEach((card) => {
+        if (card === sourceCard) return;
+        const cardSnapshot = snapshotHeroElement(card);
+        if (cardSnapshot) outgoing.push({ clone: card.cloneNode(true), snapshot: cardSnapshot });
+      });
+      const bottomCardEl = $('hub-bottom')?.querySelector('.hub-bottom-card');
+      const bottomSnap = snapshotHeroElement(bottomCardEl);
+      if (bottomSnap) outgoing.push({ clone: bottomCardEl.cloneNode(true), snapshot: bottomSnap });
+    }
+    outgoing.forEach((part) => {
+      part.clone.removeAttribute('id');
+      part.clone.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
+    });
+    return {
+      card: source,
+      lower: captureHeroLower(sourceCard, source.rect, !opening),
+      parts: parts.filter(Boolean),
+      outgoing
+    };
+  }
+
+  function captureHeroPart(element, targetSelector, kind) {
+    const snapshot = snapshotHeroElement(element);
+    if (!snapshot) return null;
+    const clone = element.cloneNode(true);
+    clone.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
+    clone.removeAttribute('id');
+    return { clone, snapshot, targetSelector, kind };
+  }
+
+  function addHeroGhost(layer, part) {
+    const rect = part.snapshot.rect;
+    const ghost = part.clone;
+    ghost.classList.add('hero-morph-ghost');
+    ghost.removeAttribute('id');
+    ghost.style.left = rect.left + 'px';
+    ghost.style.top = rect.top + 'px';
+    ghost.style.width = rect.width + 'px';
+    ghost.style.height = rect.height + 'px';
+    layer.appendChild(ghost);
+    return ghost;
+  }
+
+  function playHomeSubjectMorph(snapshot, targetCard, direction, returnElements) {
+    cancelSubjectHeroTransition(false);
+    if (!snapshot || !targetCard || prefersReducedMotion()) return;
+    const opening = direction === 'open';
+    const from = snapshot.card.rect;
+    const to = targetCard.getBoundingClientRect();
+    if (!to.width || !to.height) return;
+
+    const layer = document.createElement('div');
+    const shell = document.createElement('div');
+    layer.className = 'hero-morph-layer';
+    shell.className = 'hero-morph-shell';
+
+    const fromRadius = snapshot.card.radius || 24;
+    const targetStyle = getComputedStyle(targetCard);
+    const toRadius = parseFloat(targetStyle.borderTopLeftRadius) || 24;
+
+    shell.style.width = from.width + 'px';
+    shell.style.height = from.height + 'px';
+    shell.style.borderRadius = fromRadius + 'px';
+
+    const duration = opening ? 275 : 225;
+    const easing = opening ? 'cubic-bezier(0.22, 1, 0.36, 1)' : 'cubic-bezier(0.32, 0.72, 0, 1)';
+    const animations = [];
+    const animate = (element, frames, options) => {
+      if (!element?.animate) return;
+      const animation = element.animate(frames, options);
+      animations.push(animation);
+      return animation;
+    };
+
+    // Fade out outgoing elements rapidly before incoming views begin cascading
+    snapshot.outgoing.forEach((part) => {
+      const ghost = addHeroGhost(layer, part);
+      animate(ghost, [
+        { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
+        { transform: opening ? 'translate3d(0, -4px, 0) scale(0.975)' : 'translate3d(0, 4px, 0) scale(0.975)', opacity: 0 }
+      ], { duration: opening ? 85 : 70, easing: 'ease-out', fill: 'both' });
+    });
+
+    const lowerOutMs = Math.round(duration * 0.35);
+    const lowerInDelay = Math.round(duration * 0.45);
+    const lowerInMs = Math.max(70, duration - lowerInDelay);
+
+    // Lower body strictly non-overlapping crossfade (0%->35% outgoing, 45%->100% incoming)
+    if (snapshot.lower) {
+      const lowerFrom = document.createElement('div');
+      lowerFrom.className = 'hero-morph-slot';
+      lowerFrom.style.left = snapshot.lower.relLeft + 'px';
+      lowerFrom.style.top = snapshot.lower.relTop + 'px';
+      lowerFrom.style.width = snapshot.lower.width + 'px';
+      lowerFrom.appendChild(snapshot.lower.clone);
+      shell.appendChild(lowerFrom);
+      animate(lowerFrom, [
+        { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+        { transform: 'translate3d(0, ' + (opening ? '-6px' : '6px') + ', 0)', opacity: 0 }
+      ], { duration: lowerOutMs, easing: 'ease-out', fill: 'both' });
+    }
+
+    const targetLower = captureHeroLower(targetCard, to, opening);
+    if (targetLower) {
+      const lowerTo = document.createElement('div');
+      lowerTo.className = 'hero-morph-slot';
+      lowerTo.style.left = targetLower.relLeft + 'px';
+      lowerTo.style.top = targetLower.relTop + 'px';
+      lowerTo.style.width = targetLower.width + 'px';
+      lowerTo.appendChild(targetLower.clone);
+      shell.appendChild(lowerTo);
+      animate(lowerTo, [
+        { transform: 'translate3d(0, ' + (opening ? '8px' : '-6px') + ', 0)', opacity: 0 },
+        { transform: 'translate3d(0, 0, 0)', opacity: 1 }
+      ], { duration: lowerInMs, delay: lowerInDelay, easing, fill: 'both' });
+    }
+
+    // Shared header elements rendered ONCE (zero double text) anchored smoothly to top-left
+    snapshot.parts.forEach((part) => {
+      const targetPart = targetCard.querySelector(part.targetSelector);
+      if (!targetPart) return;
+      const targetSnap = snapshotHeroElement(targetPart);
+      if (!targetSnap) return;
+      const fromRelX = part.snapshot.rect.left - from.left;
+      const fromRelY = part.snapshot.rect.top - from.top;
+      const toRelX = targetSnap.rect.left - to.left;
+      const toRelY = targetSnap.rect.top - to.top;
+      const dRelX = toRelX - fromRelX;
+      const dRelY = toRelY - fromRelY;
+
+      const slot = document.createElement('div');
+      slot.className = 'hero-morph-slot';
+      slot.style.left = fromRelX + 'px';
+      slot.style.top = fromRelY + 'px';
+      slot.style.transformOrigin = 'top left';
+      if (part.kind === 'icon') {
+        slot.style.width = part.snapshot.rect.width + 'px';
+        slot.style.height = part.snapshot.rect.height + 'px';
+      } else if (part.kind === 'desc') {
+        slot.style.width = (opening ? part.snapshot.rect.width : targetSnap.rect.width) + 'px';
+      }
+      part.clone.style.margin = '0';
+      if (part.kind === 'title') part.clone.style.whiteSpace = 'nowrap';
+      slot.appendChild(part.clone);
+      shell.appendChild(slot);
+
+      const uniformScale = part.kind === 'icon'
+        ? targetSnap.rect.width / Math.max(part.snapshot.rect.width, 1)
+        : (part.kind === 'title' ? targetSnap.fontSize / Math.max(part.snapshot.fontSize, 1) : 1);
+      const yCenterAdjust = part.kind === 'title'
+        ? (targetSnap.rect.height - part.snapshot.rect.height * uniformScale) / 2
+        : 0;
+
+      animate(slot, [
+        { transform: 'translate3d(0, 0, 0) scale(1)' },
+        { transform: 'translate3d(' + dRelX.toFixed(1) + 'px, ' + (dRelY + yCenterAdjust).toFixed(1) + 'px, 0) scale(' + uniformScale.toFixed(4) + ')' }
+      ], { duration, easing, fill: 'both' });
+    });
+
+    activeHeroTarget = targetCard;
+    targetCard.style.setProperty('--scroll-opacity', '1');
+    targetCard.style.setProperty('--scroll-scale', '1');
+    targetCard.classList.add('hero-morph-hidden');
+    morphHiddenElements.push(targetCard);
+    layer.appendChild(shell);
+    document.body.appendChild(layer);
+    subjectHeroLayer = layer;
+
+    const shellAnim = animate(shell, [
+      {
+        transform: 'translate3d(' + from.left.toFixed(1) + 'px, ' + from.top.toFixed(1) + 'px, 0)',
+        width: from.width.toFixed(1) + 'px',
+        height: from.height.toFixed(1) + 'px',
+        borderRadius: fromRadius + 'px'
+      },
+      {
+        transform: 'translate3d(' + to.left.toFixed(1) + 'px, ' + to.top.toFixed(1) + 'px, 0)',
+        width: to.width.toFixed(1) + 'px',
+        height: to.height.toFixed(1) + 'px',
+        borderRadius: toRadius + 'px'
+      }
+    ], { duration, easing, fill: 'both' });
+
+    if (!opening) {
+      (returnElements || []).filter((el) => el && el !== targetCard).forEach((element, index) => {
+        morphHiddenElements.push(element);
+        animate(element, [
+          { opacity: 0, transform: 'scale(0.98)' },
+          { opacity: 1, transform: 'scale(1)' }
+        ], { duration: 145, delay: 30 + Math.min(index, 4) * 14, easing: 'ease-out', fill: 'both' });
+      });
+    }
+
+    subjectHeroAnimations = animations;
+    (shellAnim ? shellAnim.finished.catch(() => null) : Promise.resolve()).then(() => {
+      if (subjectHeroLayer !== layer) return;
+      revealHeroElement(targetCard);
+      requestAnimationFrame(() => {
+        if (subjectHeroLayer !== layer) return;
+        morphHiddenElements.forEach((el) => {
+          if (el !== targetCard) {
+            revealHeroElement(el);
+            finishHeroElementReveal(el);
+          }
+        });
+        morphHiddenElements = [];
+        animations.forEach((animation) => animation.cancel());
+        subjectHeroAnimations = [];
+        layer.remove();
+        subjectHeroLayer = null;
+        activeHeroTarget = null;
+        finishHeroElementReveal(targetCard);
+      });
+    });
+  }
+
+  function crossfadeHeroNavbar(toSubject) {
+    const navLeft = document.querySelector('.nav-left');
+    const brand = $('nav-brand');
+    const back = $('btn-nav-back');
+    const brandWasHidden = brand.classList.contains('hidden');
+    const backWasHidden = back.classList.contains('hidden');
+
+    brand.classList.remove('hidden');
+    back.classList.remove('hidden');
+    const width = Math.ceil(Math.max(brand.getBoundingClientRect().width, back.getBoundingClientRect().width));
+    const height = Math.ceil(Math.max(brand.getBoundingClientRect().height, back.getBoundingClientRect().height));
+    if (brandWasHidden) brand.classList.add('hidden');
+    if (backWasHidden) back.classList.add('hidden');
+
+    if (prefersReducedMotion()) {
+      brand.classList.toggle('hidden', toSubject);
+      back.classList.toggle('hidden', !toSubject);
+      return;
+    }
+
+    navLeft.style.setProperty('--hero-nav-width', width + 'px');
+    navLeft.style.setProperty('--hero-nav-height', height + 'px');
+    navLeft.classList.add('hero-nav-crossfade');
+    brand.classList.remove('hidden');
+    back.classList.remove('hidden');
+
+    const outgoing = toSubject ? brand : back;
+    const incoming = toSubject ? back : brand;
+    const token = ++heroNavToken;
+
+    heroNavAnimations = [
+      outgoing.animate([
+        { opacity: 1, transform: 'translateX(0px)' },
+        { opacity: 0, transform: 'translateX(-6px)' }
+      ], { duration: 90, easing: 'ease-out', fill: 'both' }),
+      incoming.animate([
+        { opacity: 0, transform: 'translateX(6px)' },
+        { opacity: 1, transform: 'translateX(0px)' }
+      ], { duration: 140, delay: 75, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' })
+    ];
+
+    Promise.all(heroNavAnimations.map((animation) => animation.finished.catch(() => null))).then(() => {
+      if (heroNavToken !== token) return;
+      heroNavAnimations.forEach((animation) => animation.cancel());
+      heroNavAnimations = [];
+      navLeft.classList.remove('hero-nav-crossfade');
+      navLeft.style.removeProperty('--hero-nav-width');
+      navLeft.style.removeProperty('--hero-nav-height');
+      brand.classList.toggle('hidden', appState.view !== 'hub');
+      back.classList.toggle('hidden', appState.view === 'hub');
+    });
+  }
+
+  function updateNavBackLabel(nextLabel, animateChange) {
+    const backBtn = $('btn-nav-back');
+    const labelEl = $('nav-back-label');
+    if (!backBtn || !labelEl || labelEl.textContent === nextLabel) return;
+    if (!animateChange || prefersReducedMotion() || backBtn.classList.contains('hidden')) {
+      labelEl.textContent = nextLabel;
+      return;
+    }
+    const prevWidth = backBtn.getBoundingClientRect().width;
+    labelEl.textContent = nextLabel;
+    const nextWidth = backBtn.getBoundingClientRect().width;
+    const token = ++heroNavToken;
+    heroNavAnimations.forEach((a) => a.cancel());
+    heroNavAnimations = [];
+    if (prevWidth > 0 && nextWidth > 0 && Math.abs(prevWidth - nextWidth) > 0.5) {
+      heroNavAnimations.push(
+        backBtn.animate(
+          [{ width: prevWidth + 'px' }, { width: nextWidth + 'px' }],
+          { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+        )
+      );
+    }
+    heroNavAnimations.push(
+      labelEl.animate(
+        [
+          { opacity: 0.35, transform: 'translate3d(5px, 0, 0)' },
+          { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+        ],
+        { duration: 190, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      )
+    );
+    Promise.all(heroNavAnimations.map((a) => a.finished.catch(() => null))).then(() => {
+      if (heroNavToken !== token) return;
+      heroNavAnimations = [];
+      backBtn.style.removeProperty('width');
+    });
+  }
+
+  function clearBubbleAnimation(item) {
+    const prev = bubbleAnimations.get(item);
+    if (!prev) return;
+    prev.cancel();
+    bubbleAnimations.delete(item);
+    activeBubbleAnimations.delete(prev);
+  }
+
+  function trackBubbleAnimation(item, keyframes, timing) {
+    clearBubbleAnimation(item);
+    item.classList.remove('bubble-in');
+    if (prefersReducedMotion() || !item.animate) return null;
+    const anim = item.animate(keyframes, timing);
+    bubbleAnimations.set(item, anim);
+    activeBubbleAnimations.add(anim);
+    anim.finished.then(() => {
+      if (bubbleAnimations.get(item) === anim) {
+        anim.cancel();
+        bubbleAnimations.delete(item);
+        activeBubbleAnimations.delete(anim);
+      }
+    }).catch(() => {
+      activeBubbleAnimations.delete(anim);
+    });
+    return anim;
+  }
+
+  function cascadeBubbles(container, selectorOrItems, initialDelay = 0, options) {
+    const items = Array.isArray(selectorOrItems)
+      ? selectorOrItems.filter(Boolean)
+      : (container ? Array.from(container.querySelectorAll(selectorOrItems)) : []);
+    if (items.length === 0) return;
+    const baseDelay = Number(initialDelay) || 0;
+    const stepMs = options?.stepMs ?? 38;
+    const duration = options?.duration ?? 300;
+    const startScale = options?.startScale ?? 0.985;
+    const maxCap = options && Object.prototype.hasOwnProperty.call(options, 'maxStaggerIndex')
+      ? options.maxStaggerIndex
+      : 7;
+
+    items.forEach((item, index) => {
+      const stepIdx = maxCap === null ? index : Math.min(index, maxCap);
+      trackBubbleAnimation(
+        item,
+        [
+          { opacity: 0, transform: 'translate3d(0, 14px, 0) scale(' + startScale + ')' },
+          { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }
+        ],
+        {
+          duration,
+          delay: baseDelay + stepIdx * stepMs,
+          easing: 'cubic-bezier(0.22, 1.12, 0.36, 1)',
+          fill: 'both'
+        }
+      );
+    });
   }
 
   function triggerPop(el, cls) {
@@ -246,7 +772,7 @@
     document.addEventListener('pointermove', (e) => {
       if (isSwipeActive || e.pointerType === 'touch') return;
       const target = e.target && e.target.closest ? e.target.closest(selector) : null;
-      if (!target) return;
+      if (!target || target.closest('.modal-backdrop')) return;
       pendingTarget = target;
       lastEvent = e;
       if (!rafId) {
@@ -260,7 +786,7 @@
     let activePressed = null;
     document.addEventListener('pointerdown', (e) => {
       const target = e.target && e.target.closest ? e.target.closest(selector) : null;
-      if (!target) return;
+      if (!target || target.closest('.modal-backdrop')) return;
       applyPos(target, e);
       activePressed = target;
       target.classList.add('is-pressing');
@@ -539,7 +1065,7 @@
       appState.user = null;
     }
     updateAccountButton();
-    renderCurrentView();
+    renderCurrentView(true);
 
     const params = new URLSearchParams(window.location.search);
     const authErr = params.get('auth_error');
@@ -589,56 +1115,54 @@
     }
   }
 
-  const VIEW_DEPTH = { hub: 0, subject: 1, chapters: 2, quiz: 2, study: 2, summary: 3 };
-
-  function switchView(viewName, dir) {
+  function switchView(viewName, dir, options) {
+    const isHeroMorph = options === true || options?.transitionType === 'hero';
     const prevView = appState.view;
+    const isHub = viewName === 'hub';
+    const prevNavVisible = !isHub && !$('btn-nav-back').classList.contains('hidden');
+    const nextLabel = viewName === 'subject'
+      ? 'Materii'
+      : (!isHub ? getSubject().shortName : $('nav-back-label').textContent);
+
+    cancelAllTransitions(true);
+    if (isHeroMorph) {
+      if (viewName === 'subject') updateNavBackLabel('Materii', false);
+      crossfadeHeroNavbar(viewName === 'subject');
+    }
     if (prevView === 'study' && viewName !== 'study') flushStudyProgress();
     if (prevView === 'quiz' && viewName !== 'quiz') {
       stopQuizTimer();
       flushChapterProgress();
     }
 
-    const moveDir = dir || ((VIEW_DEPTH[viewName] ?? 0) >= (VIEW_DEPTH[prevView] ?? 0) ? 'fwd' : 'back');
     appState.view = viewName;
-    document.body.classList.toggle('hub-fixed-mode', viewName === 'hub');
+    document.body.classList.toggle('hub-fixed-mode', isHub);
     ['hub', 'subject', 'chapters', 'quiz', 'summary', 'study'].forEach((v) => {
       const el = $('view-' + v);
-      el.classList.remove('view-enter-fwd', 'view-enter-back');
       el.classList.toggle('hidden', v !== viewName);
     });
 
-    const activeEl = $('view-' + viewName);
-    if (activeEl && !prefersReducedMotion()) {
-      const animCls = moveDir === 'back' ? 'view-enter-back' : 'view-enter-fwd';
-      activeEl.classList.add(animCls);
-      activeEl.addEventListener('animationend', () => activeEl.classList.remove(animCls), { once: true });
-    }
-
-    const isHub = viewName === 'hub';
-    $('btn-nav-back').classList.toggle('hidden', isHub);
-    $('nav-brand').classList.toggle('hidden', !isHub);
-
-    if (viewName === 'subject') $('nav-back-label').textContent = 'Materii';
-    else if (viewName === 'chapters' || viewName === 'quiz' || viewName === 'summary' || viewName === 'study') {
-      $('nav-back-label').textContent = getSubject().shortName;
+    if (!isHeroMorph) {
+      $('btn-nav-back').classList.toggle('hidden', isHub);
+      $('nav-brand').classList.toggle('hidden', !isHub);
+      if (!isHub) {
+        updateNavBackLabel(nextLabel, prevNavVisible);
+      }
     }
 
     if (isHub && $('hub-scroll-area')) {
       $('hub-scroll-area').scrollTop = 0;
     }
-    window.scrollTo({ top: 0, behavior: 'instant' });
-    requestAnimationFrame(() => syncAllSegmentedThumbs(true));
+
+    requestAnimationFrame(() => {
+      const activeView = $('view-' + appState.view);
+      if (activeView) activeView.querySelectorAll('.segmented-control').forEach((control) => syncSegmentedControl(control, true));
+    });
   }
 
   function handleBack() {
-    if (appState.view === 'study' && !$('study-deck-panel').classList.contains('hidden')) {
-      flushStudyProgress();
-      showStudyChapters();
-      return;
-    }
-    if (appState.view === 'quiz' && appState.activeSession && appState.activeSession.runMode === 'ordered') {
-      openChaptersMenu('back');
+    if (appState.view === 'quiz' && appState.activeSession && appState.activeSession.mode === 'exam' && appState.activeSession.runMode === 'exam' && !appState.activeSession.finished) {
+      openExamExitModal();
       return;
     }
     if (appState.view === 'chapters' || appState.view === 'quiz' || appState.view === 'summary' || appState.view === 'study') {
@@ -646,23 +1170,37 @@
       return;
     }
     if (appState.view === 'subject') {
-      switchView('hub', 'back');
-      renderHub();
+      if (subjectHeroLayer || subjectHeroAnimations.length) cancelAllTransitions(false);
+      const hero = $('view-subject').querySelector('.subject-header-card');
+      const snapshot = captureHomeSubjectMorph(hero, 'close');
+      renderHub(Boolean(snapshot));
+      const homeCard = document.querySelector('#hub-subjects [data-open-subj="' + CSS.escape(appState.subjectKey) + '"]');
+      const fadeIn = snapshot
+        ? [
+            $('view-hub').querySelector('.hub-hero'),
+            ...Array.from(document.querySelectorAll('#hub-subjects .subject-rect-card')).filter((card) => card !== homeCard),
+            $('hub-bottom')?.querySelector('.hub-bottom-card')
+          ].filter(Boolean)
+        : [];
+      switchView('hub', 'back', snapshot ? { transitionType: 'hero' } : undefined);
+      if (snapshot && homeCard) playHomeSubjectMorph(snapshot, homeCard, 'close', fadeIn);
+      return;
     }
   }
 
-  function renderCurrentView() {
-    if (appState.view === 'hub') renderHub();
-    else if (appState.view === 'subject') renderSubjectMenu();
-    else if (appState.view === 'chapters') renderChaptersMenu();
+  function renderCurrentView(keepComposed) {
+    const keep = Boolean(keepComposed);
+    if (appState.view === 'hub') renderHub(keep);
+    else if (appState.view === 'subject') renderSubjectMenu(false, keep);
+    else if (appState.view === 'chapters') renderChaptersMenu(keep);
     else if (appState.view === 'study') {
-      if ($('study-deck-panel').classList.contains('hidden')) renderStudyChapters();
+      if ($('study-deck-panel').classList.contains('hidden')) renderStudyChapters(keep);
       else renderStudyCard();
     }
   }
 
   // ---------------- HUB ----------------
-  function renderHub() {
+  function renderHub(skipBubbles) {
     const loggedIn = Boolean(appState.user);
     $('hub-kicker').textContent = loggedIn ? ('CONT ACTIV · ' + appState.user.username.toUpperCase()) : 'SESIUNE EXAMENE';
     $('hub-title').textContent = loggedIn ? ('Bun venit, ' + appState.user.username) : 'Alege materia';
@@ -695,8 +1233,9 @@
 
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'glass-card subject-rect-card stagger-in';
-      btn.style.setProperty('--stagger-i', String(idx));
+      btn.className = 'glass-card subject-rect-card';
+      btn.setAttribute('data-open-subj', s.key);
+      btn.setAttribute('data-morph-origin', 'home-subject-' + s.key);
       btn.innerHTML =
         '<div class="subj-card-top">' +
           '<div class="subj-card-left">' +
@@ -716,41 +1255,38 @@
         '</div>' +
         progressHtml;
 
-      btn.addEventListener('animationend', () => {
-        btn.classList.remove('stagger-in');
-        btn.setAttribute('data-scroll-fx', '1');
-      }, { once: true });
-      btn.addEventListener('click', () => openSubject(s.key));
+      btn.setAttribute('data-scroll-fx', '1');
+      btn.addEventListener('click', () => openSubject(s.key, undefined, btn));
       stack.appendChild(btn);
     });
 
     const bottom = $('hub-bottom');
     if (!loggedIn) {
       bottom.innerHTML =
-        '<div class="glass-card guest-cta-card hub-bottom-card stagger-in" style="--stagger-i:' + SUBJECTS.length + '">' +
+        '<div class="glass-card guest-cta-card hub-bottom-card">' +
           '<div>' +
             '<div class="card-title">Progres &amp; Istoric Run-uri (Opțional)</div>' +
             '<div class="muted-text-sm">Poți rezolva orice test și fără cont. Creează un cont simplu cu nume și parolă pentru a-ți salva progresul între telefon și PC.</div>' +
           '</div>' +
           '<button type="button" class="ios-btn ios-btn-primary ios-btn-sm" id="hub-login-btn">Logare / Creare cont</button>' +
         '</div>';
-      $('hub-login-btn').addEventListener('click', () => openAccountModal('login'));
+      $('hub-login-btn').addEventListener('click', () => openAccountModal('login', $('hub-login-btn')));
     } else {
       const recent = appState.runs.slice(0, 3);
       if (recent.length === 0) {
         bottom.innerHTML =
-          '<div class="glass-card hub-bottom-card stagger-in" style="--stagger-i:' + SUBJECTS.length + '">' +
+          '<div class="glass-card hub-bottom-card">' +
             '<div class="card-title">Istoric sesiuni</div>' +
             '<p class="muted-text-sm" style="margin-top:4px;">Nu ai încă niciun test finalizat pe acest cont. Alege o materie și pornește primul test!</p>' +
           '</div>';
       } else {
         bottom.innerHTML =
-          '<div class="glass-card hub-bottom-card stagger-in" style="--stagger-i:' + SUBJECTS.length + '">' +
+          '<div class="glass-card hub-bottom-card">' +
             '<div class="card-head-row" style="margin-bottom:10px;"><h3 class="card-title">Ultimele sesiuni</h3><span class="pill-tag">' + appState.runs.length + ' total</span></div>' +
             '<div class="runs-list">' +
               recent.map((r) => {
                 const s = getSubject(r.subjectKey);
-                return '<div class="run-card" data-open-subj="' + escapeHtml(r.subjectKey) + '">' +
+                return '<div class="run-card" data-open-subj="' + escapeHtml(r.subjectKey) + '" data-morph-origin="home-run-' + escapeHtml(r.id) + '">' +
                   '<div class="run-card-top">' +
                     '<div><strong>' + escapeHtml(s.shortName) + '</strong> · ' + escapeHtml(r.label) + '<div class="muted-text-xs">' + escapeHtml(formatDate(r.createdAt)) + '</div></div>' +
                     '<div style="text-align:right;"><span class="run-grade">Nota ' + Number(r.grade).toFixed(2) + '</span><div class="muted-text-xs">' + r.scoreCorrect + '/' + r.scoreTotal + ' · ' + formatSec(r.durationSec) + '</div></div>' +
@@ -760,16 +1296,15 @@
             '</div>' +
           '</div>';
         bottom.querySelectorAll('[data-open-subj]').forEach((el) => {
-          el.addEventListener('click', () => openSubject(el.getAttribute('data-open-subj')));
+          el.addEventListener('click', () => openSubject(el.getAttribute('data-open-subj'), undefined, el));
         });
       }
     }
     const bottomCard = bottom.querySelector('.hub-bottom-card');
-    if (bottomCard) {
-      bottomCard.addEventListener('animationend', () => {
-        bottomCard.classList.remove('stagger-in');
-        bottomCard.setAttribute('data-scroll-fx', '1');
-      }, { once: true });
+    if (bottomCard) bottomCard.setAttribute('data-scroll-fx', '1');
+    if (!skipBubbles) {
+      cascadeBubbles(stack, '.subject-rect-card');
+      cascadeBubbles(bottom, '.hub-bottom-card, .hub-bottom-card .run-card');
     }
     updateHubScrollMotion();
   }
@@ -782,6 +1317,9 @@
     if (viewRect.height <= 0) return;
 
     scroller.querySelectorAll('.subject-rect-card, .hub-bottom-card').forEach((card) => {
+      if (card === activeHeroTarget || card.classList.contains('hero-morph-hidden') || morphHiddenElements.includes(card)) {
+        return;
+      }
       const r = card.getBoundingClientRect();
       const topDist = r.bottom - viewRect.top;
       const botDist = viewRect.bottom - r.top;
@@ -808,15 +1346,21 @@
   }
 
   // ---------------- SUBJECT MENU ----------------
-  function openSubject(key, dir) {
+  function openSubject(key, dir, launchElement) {
+    const useHeroMorph = appState.view === 'hub' && launchElement?.classList?.contains('subject-rect-card');
+    if (useHeroMorph && (subjectHeroLayer || subjectHeroAnimations.length)) cancelAllTransitions(false);
+    const heroSnapshot = useHeroMorph ? captureHomeSubjectMorph(launchElement, 'open') : null;
     appState.subjectKey = key;
     const s = getSubject(key);
     appState.randomCount = s.counts[0];
-    switchView('subject', dir);
-    renderSubjectMenu();
+    switchView('subject', dir, heroSnapshot ? { transitionType: 'hero' } : undefined);
+    renderSubjectMenu(Boolean(heroSnapshot), false);
+    if (heroSnapshot) {
+      playHomeSubjectMorph(heroSnapshot, $('view-subject').querySelector('.subject-header-card'), 'open');
+    }
   }
 
-  function renderSubjectMenu() {
+  function renderSubjectMenu(heroMorph, keepComposed) {
     const s = getSubject();
     const total = s.questions.length;
     const loggedIn = Boolean(appState.user);
@@ -845,7 +1389,7 @@
           '<button type="button" class="ios-btn ios-btn-ghost ios-btn-sm" id="btn-reset-subj">Resetează progres</button>' +
         '</div>';
       progArea.querySelectorAll('[data-kpi]').forEach((tile) => {
-        tile.addEventListener('click', () => openKpiModal(tile.getAttribute('data-kpi')));
+        tile.addEventListener('click', () => openKpiModal(tile.getAttribute('data-kpi'), tile));
       });
       $('btn-reset-subj').addEventListener('click', resetSubjectProgress);
 
@@ -896,7 +1440,7 @@
           '<div class="muted-text-sm">Ai acces complet la toate grilele. Conectează-te pentru a salva progresul pe capitole și run-urile anterioare.</div>' +
           '<button type="button" class="ios-btn ios-btn-primary ios-btn-sm" id="btn-subj-login">Conectare</button>' +
         '</div>';
-      $('btn-subj-login').addEventListener('click', () => openAccountModal('login'));
+      $('btn-subj-login').addEventListener('click', () => openAccountModal('login', $('btn-subj-login')));
       wrongBanner.classList.add('hidden');
       runsCard.classList.add('hidden');
     }
@@ -938,9 +1482,58 @@
     $('chapters-cta-sub').textContent = chapAnswered > 0
       ? ('Parcurse: ' + chapAnswered + ' / ' + total + ' grile · ' + catCount + ' capitole')
       : (catCount + ' capitole · ' + total + ' grile · Salvare automată');
+
+    if (heroMorph || !keepComposed) {
+      const subjectEl = $('view-subject');
+      const modeCard = subjectEl.querySelector('.mode-card');
+      const modeHeader = modeCard ? modeCard.querySelector('.card-head-row') : null;
+      const practiceVisible = appState.evalMode !== 'exam';
+      const switchRows = practiceVisible && modeCard
+        ? Array.from(modeCard.querySelectorAll('.ios-switch-row'))
+        : [];
+      const waveItems = [
+        heroMorph ? null : subjectEl.querySelector('.subject-header-card'),
+        wrongBanner.classList.contains('hidden') ? null : wrongBanner,
+        $('btn-open-study'),
+        $('btn-open-chapters'),
+        modeHeader,
+        modeCard ? modeCard.querySelector('.segmented-control') : null,
+        practiceVisible ? subjectEl.querySelector('.sim-count-group') : null,
+        ...switchRows,
+        $('btn-start-random'),
+        runsCard.classList.contains('hidden') ? null : runsCard
+      ].filter(Boolean);
+      const baseDelay = heroMorph ? 90 : 0;
+      const stepMs = 38;
+
+      cascadeBubbles(subjectEl, waveItems, baseDelay, {
+        stepMs,
+        duration: 300,
+        startScale: 0.985,
+        maxStaggerIndex: null
+      });
+
+      const modeHeaderIdx = modeHeader ? waveItems.indexOf(modeHeader) : -1;
+      if (modeCard && modeHeaderIdx !== -1) {
+        trackBubbleAnimation(
+          modeCard,
+          [{ opacity: 0 }, { opacity: 1 }],
+          {
+            duration: 180,
+            delay: baseDelay + modeHeaderIdx * stepMs,
+            easing: 'ease-out',
+            fill: 'both'
+          }
+        );
+      }
+    }
   }
 
   function syncModeUI() {
+    const modeCard = document.querySelector('#view-subject .mode-card');
+    if (modeCard) {
+      modeCard.querySelectorAll('.sim-count-group, .ios-switch-row, #btn-start-random').forEach(clearBubbleAnimation);
+    }
     const isExam = appState.evalMode === 'exam';
     $('seg-practice').classList.toggle('active', !isExam);
     $('seg-exam').classList.toggle('active', isExam);
@@ -976,10 +1569,10 @@
 
   function openChaptersMenu(dir) {
     switchView('chapters', dir);
-    renderChaptersMenu();
+    renderChaptersMenu(false);
   }
 
-  function renderChaptersMenu() {
+  function renderChaptersMenu(keepComposed) {
     const s = getSubject();
     const answeredSet = getChapterAnsweredSet(s.key);
     $('chapters-subj-title').textContent = 'Quiz pe capitole — ' + s.shortName;
@@ -999,18 +1592,18 @@
       const catQuestions = byCat[cat];
       const total = catQuestions.length;
       const done = catQuestions.filter((q) => answeredSet.has(q.id)).length;
-      const remaining = total - done;
       const pct = total ? Math.round((done / total) * 100) : 0;
 
       const row = document.createElement('div');
       row.className = 'chapter-row-btn';
       row.setAttribute('role', 'button');
       row.setAttribute('tabindex', '0');
+      row.setAttribute('data-chapter-category', cat);
 
       const badgeCls = done >= total ? 'pill-tag done-pill' : 'pill-tag';
       const badgeTxt = done >= total
-        ? ('Completat ✓ (' + total + '/' + total + ')')
-        : (done > 0 ? (done + ' / ' + total + ' · ' + remaining + ' rămase') : (total + ' grile'));
+        ? ('Completat ✓ (' + total + ' / ' + total + ' rezolvate)')
+        : (done + ' / ' + total + ' rezolvate');
 
       row.innerHTML =
         '<div class="chapter-row-top">' +
@@ -1041,12 +1634,14 @@
 
       listEl.appendChild(row);
     }
+    if (!keepComposed) cascadeBubbles($('view-chapters'), '#view-chapters > .glass-card, #chapters-menu-list .chapter-row-btn');
   }
 
   function buildChapterBtn(title, total, done, showProgress, accent, onClick) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'chapter-row-btn';
+    b.setAttribute('data-study-category', title);
     const pct = total ? Math.round((done / total) * 100) : 0;
     const badgeText = showProgress ? (done + ' / ' + total + ' parcurse') : (total + ' grile');
     b.innerHTML =
@@ -1071,13 +1666,13 @@
     if (appState.evalMode === 'exam') {
       const count = Math.min(20, s.questions.length);
       const list = shuffleArr(s.questions).slice(0, count);
-      startSession(list, 'Examen Real (' + list.length + ')', true, 'exam', true, 'exam');
+      startSession(list, 'Examen Real (' + list.length + ')', true, 'exam', true, 'exam', $('btn-start-random'));
       return;
     }
     const shufOpts = $('chk-shuffle-opts').checked;
     const withTimer = $('chk-use-timer').checked;
     const list = shuffleArr(s.questions).slice(0, appState.randomCount);
-    startSession(list, 'Mod Practică (' + list.length + ')', shufOpts, 'practice', withTimer, 'practice');
+    startSession(list, 'Mod Practică (' + list.length + ')', shufOpts, 'practice', withTimer, 'practice', $('btn-start-random'));
   }
 
   function startCategory(cat) {
@@ -1091,7 +1686,7 @@
       resetChapterQuestions(s.key, catQuestions.map((q) => q.id));
       remaining = [...catQuestions];
     }
-    startSession(remaining, cat, false, 'practice', true, 'ordered');
+    startSession(remaining, cat, false, 'practice', false, 'ordered');
   }
 
   function startSavedWrong() {
@@ -1099,10 +1694,10 @@
     const wrongSet = new Set(getSubjProgress(s.key).wrongIds);
     const list = s.questions.filter((q) => wrongSet.has(q.id));
     if (list.length === 0) return;
-    startSession(list, 'Greșeli salvate (' + list.length + ')', false, 'practice', true, 'wrong');
+    startSession(list, 'Greșeli salvate (' + list.length + ')', false, 'practice', true, 'wrong', $('btn-start-wrong'));
   }
 
-  function startSession(questionsList, label, shufOpts, mode, withTimer, runModeOverride) {
+  function startSession(questionsList, label, shufOpts, mode, withTimer, runModeOverride, launchElement) {
     stopQuizTimer();
     const items = questionsList.map((q) => {
       let mapped = q.options.map((text, i) => ({ text, isCorrect: i === q.correct }));
@@ -1168,8 +1763,9 @@
       timerEl.classList.add('hidden');
     }
 
-    switchView('quiz');
+    switchView('quiz', 'fwd');
     renderQuiz();
+    cascadeBubbles($('view-quiz'), '.quiz-hud, #quiz-card, #q-opts .opt-btn, .quiz-controls, .quiz-sidebar');
   }
 
   function renderQuiz(meta) {
@@ -1190,6 +1786,7 @@
     $('q-cat').textContent = q.category;
     $('q-src').textContent = '#' + q.id + ' · ' + q.source;
     $('q-progress').textContent = ans + ' / ' + total;
+    $('btn-quiz-back-cats')?.classList.toggle('hidden', ses.runMode !== 'ordered');
     $('nav-ans-desktop').textContent = (ses.idx + 1) + '/' + total;
     $('nav-ans-mobile').textContent = (ses.idx + 1) + '/' + total;
     $('quiz-prog-fill').style.width = ((ans / total) * 100) + '%';
@@ -1235,6 +1832,7 @@
       });
       optsEl._sessionRef = ses;
       optsEl._renderedIdx = ses.idx;
+      cascadeBubbles($('quiz-swipe-stage'), '#quiz-card, #q-opts .opt-btn');
     }
 
     Array.from(optsEl.children).forEach((btn, i) => {
@@ -1400,6 +1998,7 @@
       }
     }
     ses.finished = true;
+    if (!$('exam-exit-backdrop').classList.contains('hidden')) closeExamExitModal();
     stopQuizTimer();
     closeMapSheet();
     let ok = 0, bad = 0, unans = 0;
@@ -1431,7 +2030,7 @@
     const grade = Number(((ok / total) * 10).toFixed(2));
     ses.wrongItems = wrongItems;
 
-    switchView('summary');
+    switchView('summary', 'fwd');
     $('sum-timeout-banner').classList.toggle('hidden', !timedOut);
     $('sum-mode').textContent = getSubject(ses.subjectKey).name + ' · ' + ses.label +
       (ses.mode === 'exam' ? ' · Examen Real' : ' · Mod Practică');
@@ -1479,6 +2078,7 @@
     }
 
     renderReview(wrongItems.length > 0 ? 'wrong' : 'all');
+    cascadeBubbles($('view-summary'), '.timeout-banner:not(.hidden), .summary-hero, :scope > .glass-card:not(.summary-hero), .rev-item');
 
     // Persist if logged in
     if (appState.user) {
@@ -1553,26 +2153,28 @@
 
   // ---------------- STUDY MODE (CHAPTERS + SWIPE DECK) ----------------
   function openStudy() {
-    switchView('study');
+    switchView('study', 'fwd');
     $('study-search').value = '';
     $('study-only-code').checked = false;
     showStudyChapters();
   }
 
   function showStudyChapters() {
+    cancelAllTransitions(false);
     $('study-chapters-panel').classList.remove('hidden');
     $('study-deck-panel').classList.add('hidden');
-    renderStudyChapters();
+    $('nav-back-label').textContent = getSubject().shortName;
+    renderStudyChapters(false);
   }
 
-  function renderStudyChapters() {
+  function renderStudyChapters(keepComposed) {
     const s = getSubject();
     const loggedIn = Boolean(appState.user);
     const studiedSet = loggedIn ? new Set(getSubjProgress(s.key).studiedIds) : null;
     const onlyCode = $('study-only-code').checked;
     const query = ($('study-search').value || '').trim().toLowerCase();
 
-    $('study-subj-title').textContent = 'Mod Studiu — ' + s.shortName;
+    $('study-subj-title').textContent = 'Study & Swipe — ' + s.shortName;
 
     const searchRes = $('study-search-results');
     const basePool = onlyCode ? s.questions.filter((q) => Boolean(q.code)) : s.questions;
@@ -1595,7 +2197,7 @@
         '</div>';
       const openFilteredBtn = $('btn-study-open-filtered');
       if (openFilteredBtn) {
-        openFilteredBtn.addEventListener('click', () => openStudyDeck(matches, 'Rezultate căutare', 0));
+      openFilteredBtn.addEventListener('click', () => openStudyDeck(matches, 'Rezultate căutare', 0, openFilteredBtn));
       }
     } else {
       searchRes.classList.add('hidden');
@@ -1614,26 +2216,33 @@
     const listEl = $('study-chapters-list');
     listEl.innerHTML = '';
 
-    listEl.appendChild(buildChapterBtn('Toate capitolele', s.questions.length, studiedSet ? studiedSet.size : 0, loggedIn, s.accent, () => {
-      openStudyDeck([...s.questions], 'Toate capitolele', 0);
-    }));
+    let allChaptersButton;
+    allChaptersButton = buildChapterBtn('Toate capitolele', s.questions.length, studiedSet ? studiedSet.size : 0, loggedIn, s.accent, () => {
+      openStudyDeck([...s.questions], 'Toate capitolele', 0, allChaptersButton);
+    });
+    listEl.appendChild(allChaptersButton);
 
     for (const cat of cats) {
-      listEl.appendChild(buildChapterBtn(cat, counts[cat], doneByCat[cat] || 0, loggedIn, s.accent, () => {
-        openStudyDeck(s.questions.filter((q) => q.category === cat), cat, 0);
-      }));
+      let categoryButton;
+      categoryButton = buildChapterBtn(cat, counts[cat], doneByCat[cat] || 0, loggedIn, s.accent, () => {
+        openStudyDeck(s.questions.filter((q) => q.category === cat), cat, 0, categoryButton);
+      });
+      listEl.appendChild(categoryButton);
     }
+    if (!keepComposed) cascadeBubbles($('study-chapters-panel'), '#study-chapters-panel > .glass-card, #study-search-results:not(.hidden), #study-chapters-list .chapter-row-btn');
   }
 
   function openStudyDeck(list, catLabel, startIdx) {
     if (!list || list.length === 0) return;
+    cancelAllTransitions(false);
     appState.study.list = list;
     appState.study.catLabel = catLabel;
     appState.study.idx = Math.max(0, Math.min(startIdx || 0, list.length - 1));
     appState.study.seenIndices = new Set([appState.study.idx]);
     $('study-chapters-panel').classList.add('hidden');
     $('study-deck-panel').classList.remove('hidden');
-    renderStudyCard();
+    renderStudyCard(true);
+    cascadeBubbles($('study-deck-panel'), '.study-deck-bar, #study-card, #st-q-opts .study-opt-row, .quiz-controls');
   }
 
   function findSmartNextStudyIdx(st) {
@@ -1653,7 +2262,7 @@
     return null;
   }
 
-  function renderStudyCard() {
+  function renderStudyCard(skipOptCascade) {
     const st = appState.study;
     const q = st.list[st.idx];
     if (!q) return;
@@ -1686,6 +2295,7 @@
         '</div>'
       ).join('');
       optsEl._qRef = q;
+      if (!skipOptCascade) cascadeBubbles($('study-deck-panel'), '#study-card, #st-q-opts .study-opt-row');
     }
 
     Array.from(optsEl.children).forEach((row, i) => {
@@ -1791,6 +2401,13 @@
     let pendingCurX = 0, moveRaf = 0;
     let tracking = false, axis = null, animating = false, activePointerId = null, suppressClick = false;
     let exitTimer = null, enterTimer = null;
+    const blockedPointers = new Set();
+    let codeTouchLocked = false;
+
+    function isInsideScrollableCode(target) {
+      const codeEl = target && target.closest ? target.closest('pre, .code-box, .code-block') : null;
+      return Boolean(codeEl && codeEl.scrollWidth > codeEl.clientWidth + 1);
+    }
 
     function setGlow(leftAmt, rightAmt) {
       if (!glowEl) return;
@@ -1875,11 +2492,33 @@
       }
     }, true);
 
+    stageEl.addEventListener('touchstart', (e) => {
+      if (isInsideScrollableCode(e.target)) {
+        codeTouchLocked = true;
+        if (tracking) {
+          tracking = false;
+          activePointerId = null;
+          isSwipeActive = false;
+          axis = null;
+          suppressClick = false;
+          resetCardStyle();
+        }
+      }
+    }, { passive: true });
+
+    function releaseCodeTouchLock(e) {
+      if (!e.touches || e.touches.length === 0) codeTouchLocked = false;
+    }
+    stageEl.addEventListener('touchend', releaseCodeTouchLock, { passive: true });
+    stageEl.addEventListener('touchcancel', releaseCodeTouchLock, { passive: true });
+
     stageEl.addEventListener('pointerdown', (e) => {
+      if (isInsideScrollableCode(e.target) || codeTouchLocked) {
+        blockedPointers.add(e.pointerId);
+        return;
+      }
       if (animating || tracking) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      const codeTarget = e.target && e.target.closest ? e.target.closest('.code-box') : null;
-      if (codeTarget && codeTarget.scrollWidth > codeTarget.clientWidth) return;
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
 
       activePointerId = e.pointerId;
@@ -1896,6 +2535,7 @@
     }, { passive: true });
 
     stageEl.addEventListener('pointermove', (e) => {
+      if (blockedPointers.has(e.pointerId) || codeTouchLocked) return;
       if (!tracking || e.pointerId !== activePointerId) return;
       const curX = e.clientX - startX;
       const curY = e.clientY - startY;
@@ -1932,6 +2572,10 @@
     }, { passive: false });
 
     function finishPointer(e) {
+      if (e && blockedPointers.has(e.pointerId)) {
+        blockedPointers.delete(e.pointerId);
+        return;
+      }
       if (!tracking || (e && e.pointerId !== activePointerId)) return;
       tracking = false;
       isSwipeActive = false;
@@ -1983,12 +2627,18 @@
   }
 
   // ---------------- SHEETS & MODALS ----------------
-  const backdropTimers = new WeakMap();
+  function cancelBackdropClose(el) {
+    const state = backdropCloseStates.get(el);
+    if (!state) return;
+    if (state.timer) clearTimeout(state.timer);
+    if (state.onEnd) el.removeEventListener('transitionend', state.onEnd);
+    backdropCloseStates.delete(el);
+  }
 
   function openBackdrop(el) {
     if (!el) return;
-    const prevTimer = backdropTimers.get(el);
-    if (prevTimer) { clearTimeout(prevTimer); backdropTimers.delete(el); }
+    cancelBackdropClose(el);
+    backdropSeq++;
     el.classList.remove('hidden', 'is-closing');
     void el.offsetWidth;
     el.classList.add('is-open');
@@ -1996,27 +2646,190 @@
 
   function closeBackdrop(el, instant) {
     if (!el || el.classList.contains('hidden')) return;
-    const prevTimer = backdropTimers.get(el);
-    if (prevTimer) { clearTimeout(prevTimer); backdropTimers.delete(el); }
-    if (instant || prefersReducedMotion()) {
-      el.classList.add('hidden');
+    cancelBackdropClose(el);
+    const token = ++backdropSeq;
+
+    if (instant === true || prefersReducedMotion()) {
       el.classList.remove('is-open', 'is-closing');
+      el.classList.add('hidden');
       return;
     }
-    el.classList.remove('is-open');
-    el.classList.add('is-closing');
-    const t = setTimeout(() => {
-      el.classList.add('hidden');
-      el.classList.remove('is-closing');
-      backdropTimers.delete(el);
-    }, 190);
-    backdropTimers.set(el, t);
+
+    el.classList.remove('is-open', 'is-closing');
+
+    const finishClose = () => {
+      const cur = backdropCloseStates.get(el);
+      if (cur && cur.token === token) {
+        if (cur.timer) clearTimeout(cur.timer);
+        if (cur.onEnd) el.removeEventListener('transitionend', cur.onEnd);
+        backdropCloseStates.delete(el);
+      }
+      if (!el.classList.contains('is-open')) {
+        el.classList.add('hidden');
+      }
+    };
+
+    const onEnd = (e) => {
+      if (e.target === el && e.propertyName === 'opacity') {
+        finishClose();
+      }
+    };
+    const timer = setTimeout(finishClose, 260);
+    backdropCloseStates.set(el, { token, timer, onEnd });
+    el.addEventListener('transitionend', onEnd);
   }
 
-  function openMapSheet() { openBackdrop($('sheet-backdrop')); }
+  function openMapSheet() {
+    cascadeBubbles($('nav-grid-mobile'), '.nav-cell');
+    cascadeBubbles($('sheet-backdrop'), '#btn-close-sheet, #btn-finish-mobile');
+    openBackdrop($('sheet-backdrop'));
+  }
   function closeMapSheet(instant) { closeBackdrop($('sheet-backdrop'), instant); }
 
-  function openStudyJumpSheet() {
+  function examExitColorChannels(variableName) {
+    return getComputedStyle(document.documentElement).getPropertyValue(variableName)
+      .split(',').map((channel) => Number(channel.trim()));
+  }
+
+  function setExamExitProgress(value) {
+    const slider = $('exam-exit-slider');
+    const thumb = $('exam-exit-thumb');
+    const fill = $('exam-exit-fill');
+    const p = Math.max(0, Math.min(1, value));
+    examExitProgress = p;
+
+    if (!examExitColors) {
+      examExitColors = {
+        glass: examExitColorChannels('--exam-exit-glass-rgb'),
+        red: examExitColorChannels('--exam-exit-red-rgb')
+      };
+    }
+    const mixed = examExitColors.glass.map((channel, index) => Math.round(channel + (examExitColors.red[index] - channel) * p));
+    const color = mixed.join(', ');
+    const currentX = examExitMaxTravel * p;
+    const rightClip = Math.max(0, examExitMaxTravel - currentX);
+
+    thumb.style.transform = 'translate3d(' + currentX.toFixed(2) + 'px, 0, 0)';
+    thumb.style.backgroundColor = 'rgba(' + color + ', ' + (0.14 + 0.76 * p).toFixed(3) + ')';
+    thumb.style.borderColor = p === 0
+      ? 'var(--exam-exit-glass-border)'
+      : 'rgba(' + examExitColors.red.join(', ') + ', ' + (0.52 * p).toFixed(3) + ')';
+    fill.style.clipPath = 'inset(0 ' + rightClip.toFixed(2) + 'px 0 0 round 9999px)';
+    fill.style.opacity = p <= 0.001 ? '0' : String(Math.min(1, p * 5));
+    slider.style.setProperty('--exam-exit-glow-alpha', (0.82 * p).toFixed(3));
+    slider.style.setProperty('--exam-exit-glow-x', Math.round(8 + 84 * p) + '%');
+    $('exam-exit-label').style.opacity = String(Math.max(0, 1 - p * 2.5));
+    const targetProgress = Math.min(1, p / 0.82);
+    $('exam-exit-target').style.opacity = String(Math.max(0, 0.92 - Math.max(0, p - 0.76) * 3.8));
+    $('exam-exit-target').style.transform = 'translateY(-50%) scale(' + (1 + 0.12 * targetProgress) + ')';
+    $('exam-exit-target').style.textShadow = '0 0 ' + (10 * targetProgress).toFixed(1) + 'px rgba(' + examExitColors.red.join(', ') + ', ' + (0.5 * targetProgress).toFixed(3) + ')';
+    slider.setAttribute('aria-valuenow', String(Math.round(p * 100)));
+    slider.setAttribute('aria-valuetext', p > 0.9 ? 'Eliberează pentru a părăsi examenul' : 'Glisează spre Da');
+  }
+
+  function openExamExitModal() {
+    const ses = appState.activeSession;
+    if (!ses || ses.finished || ses.mode !== 'exam' || ses.runMode !== 'exam') return;
+    examExitColors = {
+      glass: examExitColorChannels('--exam-exit-glass-rgb'),
+      red: examExitColorChannels('--exam-exit-red-rgb')
+    };
+    const slider = $('exam-exit-slider');
+    slider.classList.remove('is-dragging');
+    openBackdrop($('exam-exit-backdrop'));
+    examExitMaxTravel = Math.max(0, slider.clientWidth - $('exam-exit-thumb').offsetWidth - 8);
+    setExamExitProgress(0);
+  }
+
+  function closeExamExitModal(instant) {
+    examExitDrag = null;
+    $('exam-exit-slider').classList.remove('is-dragging');
+    setExamExitProgress(0);
+    closeBackdrop($('exam-exit-backdrop'), instant);
+  }
+
+  function confirmExamExit() {
+    const ses = appState.activeSession;
+    if (!ses || ses.finished || ses.mode !== 'exam' || ses.runMode !== 'exam') {
+      closeExamExitModal();
+      return;
+    }
+    stopQuizTimer();
+    appState.activeSession = null;
+    $('q-timer').classList.add('hidden');
+    closeExamExitModal();
+    openSubject(appState.subjectKey, 'back');
+  }
+
+  function snapExamExitSliderBack() {
+    examExitDrag = null;
+    $('exam-exit-slider').classList.remove('is-dragging');
+    setExamExitProgress(0);
+  }
+
+  function bindExamExitSlider() {
+    const slider = $('exam-exit-slider');
+    const thumb = $('exam-exit-thumb');
+    slider.addEventListener('pointerdown', (event) => {
+      if (examExitDrag || event.button !== 0 || !appState.activeSession || appState.activeSession.mode !== 'exam') return;
+      const rect = slider.getBoundingClientRect();
+      const thumbRect = thumb.getBoundingClientRect();
+      const thumbWidth = thumb.offsetWidth;
+      const clientLeft = rect.left + slider.clientLeft;
+      const thumbRadius = thumbWidth / 2;
+      const inThumb = event.clientX >= thumbRect.left && event.clientX <= thumbRect.right;
+      const grabOffset = inThumb ? (event.clientX - (thumbRect.left + thumbRect.width / 2)) : 0;
+      examExitMaxTravel = Math.max(0, slider.clientWidth - thumbWidth - 8);
+      examExitDrag = { pointerId: event.pointerId, clientLeft, thumbCenterOffset: 4 + thumbRadius + grabOffset };
+      slider.classList.add('is-dragging');
+      slider.setPointerCapture(event.pointerId);
+      event.preventDefault();
+    });
+    slider.addEventListener('pointermove', (event) => {
+      if (!examExitDrag || event.pointerId !== examExitDrag.pointerId) return;
+      pendingExamExitProgress = examExitMaxTravel > 0
+        ? (event.clientX - examExitDrag.clientLeft - examExitDrag.thumbCenterOffset) / examExitMaxTravel
+        : 0;
+      if (!examExitRaf) examExitRaf = requestAnimationFrame(() => {
+        examExitRaf = 0;
+        if (examExitDrag) setExamExitProgress(pendingExamExitProgress);
+      });
+      event.preventDefault();
+    });
+    slider.addEventListener('pointerup', (event) => {
+      if (!examExitDrag || event.pointerId !== examExitDrag.pointerId) return;
+      pendingExamExitProgress = examExitMaxTravel > 0
+        ? (event.clientX - examExitDrag.clientLeft - examExitDrag.thumbCenterOffset) / examExitMaxTravel
+        : 0;
+      if (examExitRaf) cancelAnimationFrame(examExitRaf);
+      examExitRaf = 0;
+      setExamExitProgress(pendingExamExitProgress);
+      const shouldExit = examExitProgress > 0.9;
+      examExitDrag = null;
+      slider.classList.remove('is-dragging');
+      if (shouldExit) {
+        navigator.vibrate?.(15);
+        confirmExamExit();
+      } else {
+        snapExamExitSliderBack();
+      }
+    });
+    slider.addEventListener('pointercancel', snapExamExitSliderBack);
+    slider.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+        event.preventDefault();
+        setExamExitProgress(examExitProgress + (event.key === 'ArrowRight' ? 0.1 : -0.1));
+        if (examExitProgress > 0.9) confirmExamExit();
+      } else if (event.key === 'Home') {
+        setExamExitProgress(0);
+      } else if (event.key === 'End') {
+        setExamExitProgress(1);
+        confirmExamExit();
+      }
+    });
+  }
+
+  function openStudyJumpSheet(launchElement) {
     const st = appState.study;
     const listEl = $('study-jump-list');
     listEl.innerHTML = st.list.map((q, i) => {
@@ -2032,7 +2845,8 @@
         renderStudyCard();
       });
     });
-    openBackdrop($('study-jump-backdrop'));
+    cascadeBubbles(listEl, '.study-jump-item');
+    openBackdrop($('study-jump-backdrop'), launchElement);
   }
 
   function renderKpiQuestionCards(questions, statusFn) {
@@ -2064,7 +2878,7 @@
     '</div>';
   }
 
-  function openKpiModal(type) {
+  function openKpiModal(type, launchElement) {
     const s = getSubject();
     const sp = getSubjProgress(s.key);
     const masteredSet = new Set(sp.masteredIds);
@@ -2080,7 +2894,7 @@
       const doneSet = getCompletedSet(s.key);
       const list = s.questions.filter((q) => doneSet.has(q.id));
       $('kpi-modal-title').textContent = 'Grile parcurse (' + list.length + ' / ' + s.questions.length + ')';
-      $('kpi-modal-sub').textContent = s.name + ' · Întrebări stăpânite sau parcurse în Mod Studiu';
+      $('kpi-modal-sub').textContent = s.name + ' · Întrebări stăpânite sau parcurse în Study & Swipe';
       bodyEl.innerHTML = list.length > 0
         ? renderKpiQuestionCards(list, (q) => {
             if (wrongSet.has(q.id)) return { label: 'Greșeală activă', cls: 'kpi-status-bad' };
@@ -2088,7 +2902,7 @@
             if (studiedSet.has(q.id)) return { label: 'Studiată', cls: 'kpi-status-info' };
             return { label: 'Parcursă', cls: 'kpi-status-info' };
           })
-        : renderKpiEmpty('Nicio grilă parcursă încă', 'Rezolvă un test sau răsfoiește capitolele în Mod Studiu pentru a înregistra grilele parcurse.');
+        : renderKpiEmpty('Nicio grilă parcursă încă', 'Rezolvă un test sau răsfoiește capitolele în Study & Swipe pentru a înregistra grilele parcurse.');
     } else if (type === 'mastered') {
       const list = s.questions.filter((q) => masteredSet.has(q.id));
       $('kpi-modal-title').textContent = 'Grile stăpânite (' + list.length + ')';
@@ -2165,7 +2979,8 @@
       }
     }
 
-    openBackdrop($('kpi-backdrop'));
+    openBackdrop($('kpi-backdrop'), launchElement);
+    cascadeBubbles($('kpi-modal-body'), '.kpi-item-card, .kpi-empty-state');
   }
 
   function closeKpiModal(instant) {
@@ -2178,6 +2993,7 @@
     $('google-local-error').classList.add('hidden');
     $('acc-google-local').classList.add('hidden');
     const loggedIn = Boolean(appState.user);
+    if (!loggedIn) $('auth-password').value = '';
     $('acc-guest-panel').classList.toggle('hidden', loggedIn);
     $('acc-user-panel').classList.toggle('hidden', !loggedIn);
     $('acc-modal-title').textContent = loggedIn ? 'Profilul tău' : 'Cont (opțional)';
@@ -2201,7 +3017,7 @@
       }).join('');
     }
     openBackdrop($('account-backdrop'));
-    requestAnimationFrame(() => syncAllSegmentedThumbs(true));
+    syncAllSegmentedThumbs(true);
   }
 
   function closeAccountModal(instant) {
@@ -2215,11 +3031,7 @@
     syncSegmentedControl($('auth-tab-login').closest('.segmented-control'), false);
     $('btn-auth-submit').textContent = tab === 'login' ? 'Intră în cont' : 'Creează cont';
     $('auth-password').setAttribute('autocomplete', tab === 'login' ? 'current-password' : 'new-password');
-    if (tab === 'register') {
-      $('auth-password').setAttribute('minlength', '4');
-    } else {
-      $('auth-password').removeAttribute('minlength');
-    }
+    $('auth-password').removeAttribute('minlength');
     $('auth-pass-hint').classList.toggle('hidden', tab !== 'register');
     $('auth-error').classList.add('hidden');
   }
@@ -2255,10 +3067,11 @@
       writeToken(data.token || '');
       appState.progress = data.progress || {};
       appState.runs = data.runs || [];
+      $('auth-username').value = '';
       $('auth-password').value = '';
       updateAccountButton();
       closeAccountModal();
-      renderCurrentView();
+      renderCurrentView(true);
     } catch (err) {
       errEl.textContent = err.message || 'Autentificare eșuată.';
       errEl.classList.remove('hidden');
@@ -2274,7 +3087,9 @@
       window.location.href = '/api/auth/google';
       return;
     }
-    if (appState.isLocalStatic || IS_FILE) {
+    const isLocalHost = window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost';
+    if (appState.isLocalStatic || IS_FILE || isLocalHost) {
+      if (isLocalHost) appState.isLocalStatic = true;
       $('acc-guest-panel').classList.add('hidden');
       $('acc-google-local').classList.remove('hidden');
       $('google-local-error').classList.add('hidden');
@@ -2314,7 +3129,7 @@
       $('google-local-name').value = '';
       updateAccountButton();
       closeAccountModal();
-      renderCurrentView();
+      renderCurrentView(true);
     } catch (err) {
       errEl.textContent = err.message || 'Autentificare Google eșuată.';
       errEl.classList.remove('hidden');
@@ -2325,23 +3140,38 @@
 
   async function handleLogout() {
     try { await apiRequest('/api/auth/logout', { method: 'POST' }); } catch (_) {}
+    stopQuizTimer();
+    appState.activeSession = null;
     appState.user = null;
     appState.progress = {};
     appState.runs = [];
+    if (chapterStoreCache && Object.prototype.hasOwnProperty.call(chapterStoreCache, 'guest')) {
+      delete chapterStoreCache.guest;
+      writeChapterStore(chapterStoreCache);
+    }
     writeToken('');
+    $('auth-username').value = '';
+    $('auth-password').value = '';
+    $('google-local-email').value = '';
+    $('google-local-name').value = '';
     updateAccountButton();
     closeAccountModal();
-    renderCurrentView();
+    renderCurrentView(true);
   }
 
   // ---------------- BOOT ----------------
   function bindEvents() {
     $('btn-theme').addEventListener('click', toggleTheme);
     $('btn-nav-back').addEventListener('click', handleBack);
+    bindExamExitSlider();
+    $('btn-close-exam-exit').addEventListener('click', () => closeExamExitModal());
+    $('exam-exit-backdrop').addEventListener('click', (e) => {
+      if (e.target === $('exam-exit-backdrop')) closeExamExitModal();
+    });
     $('btn-account').addEventListener('click', () => openAccountModal('login'));
-    $('btn-close-account').addEventListener('click', closeAccountModal);
+    $('btn-close-account').addEventListener('click', () => closeAccountModal());
     $('account-backdrop').addEventListener('click', (e) => { if (e.target === $('account-backdrop')) closeAccountModal(); });
-    $('btn-close-kpi').addEventListener('click', closeKpiModal);
+    $('btn-close-kpi').addEventListener('click', () => closeKpiModal());
     $('kpi-backdrop').addEventListener('click', (e) => { if (e.target === $('kpi-backdrop')) closeKpiModal(); });
     bindHubScrollMotion();
 
@@ -2365,8 +3195,8 @@
     $('seg-exam').addEventListener('click', () => { appState.evalMode = 'exam'; syncModeUI(); });
     $('btn-start-random').addEventListener('click', startRandom);
     $('btn-start-wrong').addEventListener('click', startSavedWrong);
-    $('btn-open-study').addEventListener('click', openStudy);
-    $('btn-open-chapters').addEventListener('click', () => openChaptersMenu('fwd'));
+    $('btn-open-study').addEventListener('click', () => openStudy($('btn-open-study')));
+    $('btn-open-chapters').addEventListener('click', () => openChaptersMenu('fwd', $('btn-open-chapters')));
     $('btn-reset-all-chapters').addEventListener('click', () => {
       resetChapterQuestions(appState.subjectKey, null);
       renderChaptersMenu();
@@ -2374,9 +3204,14 @@
 
     $('btn-q-prev').addEventListener('click', () => goQuizDelta(-1));
     $('btn-q-next').addEventListener('click', () => goQuizDelta(1));
+    $('btn-quiz-back-cats').addEventListener('click', () => {
+      stopQuizTimer();
+      flushChapterProgress();
+      openChaptersMenu('back');
+    });
     $('btn-q-flag').addEventListener('click', toggleFlag);
-    $('btn-q-map-mobile').addEventListener('click', openMapSheet);
-    $('btn-close-sheet').addEventListener('click', closeMapSheet);
+    $('btn-q-map-mobile').addEventListener('click', () => openMapSheet($('btn-q-map-mobile')));
+    $('btn-close-sheet').addEventListener('click', () => closeMapSheet());
     $('sheet-backdrop').addEventListener('click', (e) => { if (e.target === $('sheet-backdrop')) closeMapSheet(); });
     $('btn-finish-desktop').addEventListener('click', () => finishQuiz({ timedOut: false }));
     $('btn-finish-mobile').addEventListener('click', () => finishQuiz({ timedOut: false }));
@@ -2385,7 +3220,7 @@
       const list = appState.activeSession?.wrongItems || [];
       if (list.length > 0) startSession(list, 'Reluare greșeli (' + list.length + ')', false, 'practice', true, 'wrong');
     });
-    $('btn-sum-home').addEventListener('click', () => openSubject(appState.subjectKey));
+    $('btn-sum-home').addEventListener('click', () => openSubject(appState.subjectKey, 'back'));
     $('rev-filter-wrong').addEventListener('click', () => renderReview('wrong'));
     $('rev-filter-all').addEventListener('click', () => renderReview('all'));
 
@@ -2396,7 +3231,7 @@
       appState.study.hideAnswers = !appState.study.hideAnswers;
       renderStudyCard();
     });
-    $('btn-study-list').addEventListener('click', openStudyJumpSheet);
+    $('btn-study-list').addEventListener('click', () => openStudyJumpSheet($('btn-study-list')));
     $('btn-close-study-jump').addEventListener('click', () => closeBackdrop($('study-jump-backdrop')));
     $('study-jump-backdrop').addEventListener('click', (e) => {
       if (e.target === $('study-jump-backdrop')) closeBackdrop($('study-jump-backdrop'));
@@ -2452,6 +3287,13 @@
     );
 
     document.addEventListener('keydown', (e) => {
+      if (!$('exam-exit-backdrop').classList.contains('hidden')) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeExamExitModal();
+        }
+        return;
+      }
       if (e.key === 'Escape') {
         if (!$('kpi-backdrop').classList.contains('hidden')) { closeKpiModal(); return; }
         if (!$('account-backdrop').classList.contains('hidden')) { closeAccountModal(); return; }
@@ -2487,6 +3329,7 @@
       });
     }, { passive: true });
     window.addEventListener('beforeunload', () => {
+      flushChapterStore();
       flushStudyProgress();
       flushChapterProgress();
     });
