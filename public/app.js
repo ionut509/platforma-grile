@@ -22,7 +22,9 @@
   let heroNavToken = 0;
   let morphHiddenElements = [];
   let activeHeroTarget = null;
+  let activeKpiOriginType = null;
   let backdropSeq = 0;
+  const viewScrollPositions = Object.create(null);
   const backdropCloseStates = new WeakMap();
   const bubbleAnimations = new WeakMap();
   const activeBubbleAnimations = new Set();
@@ -342,9 +344,21 @@
     const opening = direction === 'open';
     const source = snapshotHeroElement(sourceCard);
     if (!source) return null;
-    const iconPart = opening
-      ? captureHeroPart(sourceCard.querySelector('.subj-icon-box'), '.subj-icon-lg', 'icon')
-      : captureHeroPart(sourceCard.querySelector('.subj-icon-lg'), '.subj-icon-box', 'icon');
+    const srcIconEl = sourceCard.querySelector(opening ? '.subj-icon-box' : '.subj-icon-lg');
+    if (srcIconEl) {
+      srcIconEl.style.transition = 'none';
+      srcIconEl.style.transform = 'none';
+      void srcIconEl.offsetWidth;
+    }
+    const iconPart = captureHeroPart(
+      srcIconEl,
+      opening ? '.subj-icon-lg' : '.subj-icon-box',
+      'icon'
+    );
+    if (srcIconEl) {
+      srcIconEl.style.removeProperty('transform');
+      srcIconEl.style.removeProperty('transition');
+    }
     const textWrap = opening
       ? sourceCard.querySelector('.subj-card-left > div:last-child')
       : sourceCard.querySelector('.subj-head-info');
@@ -423,8 +437,8 @@
     shell.style.height = from.height + 'px';
     shell.style.borderRadius = fromRadius + 'px';
 
-    const duration = opening ? 215 : 185;
-    const easing = opening ? 'cubic-bezier(0.22, 1, 0.36, 1)' : 'cubic-bezier(0.32, 0.72, 0, 1)';
+    const duration = opening ? 270 : 245;
+    const easing = opening ? 'cubic-bezier(0.2, 0.96, 0.32, 1)' : 'cubic-bezier(0.22, 0.94, 0.34, 1)';
     const animations = [];
     const animate = (element, frames, options) => {
       if (!element?.animate) return;
@@ -443,8 +457,8 @@
     });
 
     const lowerOutMs = Math.round(duration * 0.35);
-    const lowerInDelay = Math.round(duration * 0.45);
-    const lowerInMs = Math.max(70, duration - lowerInDelay);
+    const lowerInDelay = Math.round(duration * 0.40);
+    const lowerInMs = Math.max(85, duration - lowerInDelay);
 
     // Lower body strictly non-overlapping crossfade (0%->35% outgoing, 45%->100% incoming)
     if (snapshot.lower) {
@@ -518,14 +532,19 @@
         outTextSlot.className = 'hero-morph-slot';
         outTextSlot.style.left = fromRelX + 'px';
         outTextSlot.style.top = fromRelY + 'px';
-        outTextSlot.style.width = snapshot.textPart.snapshot.rect.width + 'px';
+        outTextSlot.style.width = Math.ceil(snapshot.textPart.snapshot.rect.width) + 'px';
         snapshot.textPart.clone.style.margin = '0';
         outTextSlot.appendChild(snapshot.textPart.clone);
         shell.appendChild(outTextSlot);
         animate(outTextSlot, [
-          { transform: 'translate3d(0, 0, 0)', opacity: 1 },
-          { transform: 'translate3d(' + dx + 'px, ' + dy + 'px, 0)', opacity: 0 }
-        ], { duration: Math.round(duration * 0.40), easing: 'ease-out', fill: 'both' });
+          { transform: 'translate3d(0, 0, 0)' },
+          { transform: 'translate3d(' + dx + 'px, ' + dy + 'px, 0)' }
+        ], { duration, easing, fill: 'both' });
+        animate(outTextSlot, [{ opacity: 1 }, { opacity: 0 }], {
+          duration: Math.round(duration * 0.38),
+          easing: 'ease-out',
+          fill: 'both'
+        });
 
         const toClone = targetTextEl.cloneNode(true);
         toClone.removeAttribute('id');
@@ -535,14 +554,20 @@
         inTextSlot.className = 'hero-morph-slot';
         inTextSlot.style.left = fromRelX + 'px';
         inTextSlot.style.top = fromRelY + 'px';
-        inTextSlot.style.width = targetTextSnap.rect.width + 'px';
+        inTextSlot.style.width = Math.ceil(targetTextSnap.rect.width) + 'px';
         inTextSlot.appendChild(toClone);
         shell.appendChild(inTextSlot);
-        const textInDelay = Math.round(duration * 0.42);
+        const textInDelay = Math.round(duration * 0.40);
         animate(inTextSlot, [
-          { transform: 'translate3d(0, 0, 0)', opacity: 0 },
-          { transform: 'translate3d(' + dx + 'px, ' + dy + 'px, 0)', opacity: 1 }
-        ], { duration: Math.max(70, duration - textInDelay), delay: textInDelay, easing, fill: 'both' });
+          { transform: 'translate3d(0, 0, 0)' },
+          { transform: 'translate3d(' + dx + 'px, ' + dy + 'px, 0)' }
+        ], { duration, easing, fill: 'both' });
+        animate(inTextSlot, [{ opacity: 0 }, { opacity: 1 }], {
+          duration: Math.max(85, duration - textInDelay),
+          delay: textInDelay,
+          easing: 'ease-out',
+          fill: 'both'
+        });
       }
     }
 
@@ -574,9 +599,9 @@
       (returnElements || []).filter((el) => el && el !== targetCard).forEach((element, index) => {
         morphHiddenElements.push(element);
         animate(element, [
-          { opacity: 0, transform: 'scale(0.98)' },
-          { opacity: 1, transform: 'scale(1)' }
-        ], { duration: 130, delay: 20 + Math.min(index, 4) * 12, easing: 'ease-out', fill: 'both' });
+          { opacity: 0, transform: 'translate3d(0, 6px, 0) scale(0.99)' },
+          { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }
+        ], { duration: 205, delay: 25 + Math.min(index, 4) * 14, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
       });
     }
 
@@ -617,6 +642,10 @@
   function playCardShellMorph(snapshot, targetCard, options) {
     if (!snapshot || !targetCard || prefersReducedMotion()) return false;
     cancelSubjectHeroTransition(false);
+    const reverse = Boolean(options?.reverse);
+    if (reverse && targetCard.scrollIntoView) {
+      try { targetCard.scrollIntoView({ block: 'nearest', behavior: 'instant' }); } catch (_) {}
+    }
     const to = targetCard.getBoundingClientRect();
     if (!to.width || !to.height) return false;
 
@@ -624,8 +653,8 @@
     const fromRadius = snapshot.radius || 20;
     const toStyle = getComputedStyle(targetCard);
     const toRadius = parseFloat(toStyle.borderTopLeftRadius) || 24;
-    const duration = options?.duration ?? 190;
-    const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
+    const duration = options?.duration ?? (reverse ? 245 : 265);
+    const easing = reverse ? 'cubic-bezier(0.22, 0.94, 0.34, 1)' : 'cubic-bezier(0.2, 0.96, 0.32, 1)';
     const animations = [];
     const animate = (el, frames, opts) => {
       if (!el?.animate) return null;
@@ -650,35 +679,49 @@
       const plate = document.createElement('div');
       plate.className = 'hero-morph-plate';
       shell.appendChild(plate);
-      const plateDelay = Math.round(duration * 0.36);
-      animate(plate, [{ opacity: 1 }, { opacity: 0 }], {
-        duration: Math.max(60, duration - plateDelay),
-        delay: plateDelay,
-        easing: 'ease-out',
-        fill: 'both'
-      });
+      if (reverse) {
+        animate(plate, [{ opacity: 0.2 }, { opacity: 1 }], {
+          duration: Math.round(duration * 0.44),
+          easing: 'ease-out',
+          fill: 'both'
+        });
+      } else {
+        const plateDelay = Math.round(duration * 0.38);
+        animate(plate, [{ opacity: 1 }, { opacity: 0 }], {
+          duration: Math.max(60, duration - plateDelay),
+          delay: plateDelay,
+          easing: 'ease-out',
+          fill: 'both'
+        });
+      }
     }
 
-    // Outgoing source snapshot at 1:1 size (fades 0% -> 32%, zero squishing)
+    // Outgoing snapshot at 1:1 unscaled width clipped cleanly inside shell (zero .code-box squishing)
     const outSlot = document.createElement('div');
     outSlot.className = 'hero-morph-slot';
     outSlot.style.width = from.width + 'px';
     outSlot.style.height = from.height + 'px';
     snapshot.clone.style.margin = '0';
-    snapshot.clone.style.width = '100%';
-    snapshot.clone.style.height = '100%';
-    snapshot.clone.style.border = 'none';
-    snapshot.clone.style.background = 'transparent';
-    snapshot.clone.style.boxShadow = 'none';
+    snapshot.clone.style.width = from.width + 'px';
+    if (reverse && !panelReveal) {
+      snapshot.clone.style.minHeight = from.height + 'px';
+    } else {
+      snapshot.clone.style.height = '100%';
+    }
+    if (!reverse || !panelReveal) {
+      snapshot.clone.style.borderColor = 'transparent';
+      snapshot.clone.style.background = 'transparent';
+      snapshot.clone.style.boxShadow = 'none';
+    }
     outSlot.appendChild(snapshot.clone);
     shell.appendChild(outSlot);
     animate(outSlot, [{ opacity: 1 }, { opacity: 0 }], {
-      duration: Math.round(duration * 0.32),
+      duration: Math.round(duration * (reverse ? 0.48 : 0.34)),
       easing: 'ease-out',
       fill: 'both'
     });
 
-    // Incoming target preview at 1:1 unscaled width (fades 34% -> 100%, zero .code-box squishing)
+    // Incoming target preview at 1:1 unscaled width
     const inClone = targetCard.cloneNode(true);
     inClone.removeAttribute('id');
     inClone.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
@@ -686,8 +729,8 @@
     inClone.style.margin = '0';
     inClone.style.width = to.width + 'px';
     inClone.style.minHeight = to.height + 'px';
-    if (!panelReveal) {
-      inClone.style.border = 'none';
+    if (!panelReveal || reverse) {
+      inClone.style.borderColor = 'transparent';
       inClone.style.background = 'transparent';
       inClone.style.boxShadow = 'none';
     }
@@ -700,15 +743,17 @@
     inSlot.style.height = to.height + 'px';
     inSlot.appendChild(inClone);
     shell.appendChild(inSlot);
-    const inDelay = Math.round(duration * 0.34);
+    const inDelay = Math.round(duration * (reverse ? 0.52 : 0.30));
     animate(inSlot, [{ opacity: 0 }, { opacity: 1 }], {
-      duration: Math.max(70, duration - inDelay),
+      duration: Math.max(65, duration - inDelay),
       delay: inDelay,
       easing: 'ease-out',
       fill: 'both'
     });
 
     activeHeroTarget = targetCard;
+    targetCard.style.setProperty('--scroll-opacity', '1');
+    targetCard.style.setProperty('--scroll-scale', '1');
     targetCard.classList.add('hero-morph-hidden');
     morphHiddenElements.push(targetCard);
     layer.appendChild(shell);
@@ -730,12 +775,26 @@
       }
     ], { duration, easing, fill: 'both' });
 
+    (options?.returnElements || []).filter((el) => el && el !== targetCard && !el.contains(targetCard)).forEach((el, index) => {
+      morphHiddenElements.push(el);
+      animate(el, [
+        { opacity: 0, transform: 'translate3d(0, 6px, 0) scale(0.99)' },
+        { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }
+      ], { duration: 205, delay: 25 + Math.min(index, 4) * 14, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
+    });
+
     subjectHeroAnimations = animations;
     (shellAnim ? shellAnim.finished.catch(() => null) : Promise.resolve()).then(() => {
       if (subjectHeroLayer !== layer) return;
       revealHeroElement(targetCard);
       requestAnimationFrame(() => {
         if (subjectHeroLayer !== layer) return;
+        morphHiddenElements.forEach((el) => {
+          if (el !== targetCard) {
+            revealHeroElement(el);
+            finishHeroElementReveal(el);
+          }
+        });
         morphHiddenElements = [];
         animations.forEach((a) => a.cancel());
         subjectHeroAnimations = [];
@@ -1289,6 +1348,43 @@
     }
   }
 
+  function getScrollStateKey(viewName, subjectKey) {
+    if (viewName === 'hub') return 'hub';
+    if (viewName === 'subject' || viewName === 'chapters' || viewName === 'study') {
+      return viewName + ':' + (subjectKey || appState.subjectKey);
+    }
+    return null;
+  }
+
+  function saveViewScroll(viewName) {
+    if (viewName === 'hub') {
+      const scroller = $('hub-scroll-area');
+      if (scroller) viewScrollPositions.hub = scroller.scrollTop || 0;
+      return;
+    }
+    if (viewName === 'study' && $('study-chapters-panel')?.classList.contains('hidden')) return;
+    const key = getScrollStateKey(viewName, appState.subjectKey);
+    if (key) viewScrollPositions[key] = window.scrollY || document.documentElement.scrollTop || 0;
+  }
+
+  function restoreViewScroll(viewName, dir) {
+    if (viewName === 'hub') {
+      const scroller = $('hub-scroll-area');
+      if (scroller) {
+        scroller.scrollTop = dir === 'back' ? (viewScrollPositions.hub || 0) : 0;
+        updateHubScrollMotion();
+      }
+      return;
+    }
+    if (dir === 'back') {
+      const key = getScrollStateKey(viewName, appState.subjectKey);
+      const y = key ? (viewScrollPositions[key] || 0) : 0;
+      window.scrollTo(0, y);
+    } else {
+      window.scrollTo(0, 0);
+    }
+  }
+
   function switchView(viewName, dir, options) {
     const isHeroMorph = options === true || options?.transitionType === 'hero';
     const prevView = appState.view;
@@ -1298,6 +1394,7 @@
       ? 'Materii'
       : (!isHub ? getSubject().shortName : $('nav-back-label').textContent);
 
+    if (prevView !== viewName) saveViewScroll(prevView);
     cancelAllTransitions(true);
     if (isHeroMorph) {
       if (viewName === 'subject') updateNavBackLabel('Materii', false);
@@ -1324,14 +1421,75 @@
       }
     }
 
-    if (isHub && $('hub-scroll-area')) {
-      $('hub-scroll-area').scrollTop = 0;
-    }
+    restoreViewScroll(viewName, dir);
 
     requestAnimationFrame(() => {
       const activeView = $('view-' + appState.view);
       if (activeView) activeView.querySelectorAll('.segmented-control').forEach((control) => syncSegmentedControl(control, true));
     });
+  }
+
+  function getSubjectReturnElements(targetEl) {
+    const subjectEl = $('view-subject');
+    if (!subjectEl) return [];
+    const modeCard = subjectEl.querySelector('.mode-card');
+    const runsCard = $('subj-runs-card');
+    const wrongBanner = $('subj-wrong-banner');
+    const list = [
+      subjectEl.querySelector('.subject-header-card'),
+      wrongBanner && !wrongBanner.classList.contains('hidden') ? wrongBanner : null,
+      $('btn-open-study'),
+      $('btn-open-chapters')
+    ];
+    if (modeCard) {
+      if (targetEl && modeCard.contains(targetEl) && targetEl !== modeCard) {
+        list.push(
+          modeCard.querySelector('.card-head-row'),
+          modeCard.querySelector('.segmented-control'),
+          $('sim-settings-collapse')
+        );
+      } else {
+        list.push(modeCard);
+      }
+    }
+    if (runsCard && !runsCard.classList.contains('hidden')) list.push(runsCard);
+    return list.filter((el) => el && el !== targetEl && !el.contains(targetEl));
+  }
+
+  function getActiveSubViewMorphSource() {
+    if (appState.view === 'chapters') return $('view-chapters');
+    if (appState.view === 'quiz') return $('view-quiz').querySelector('.quiz-layout');
+    if (appState.view === 'summary') return $('view-summary');
+    if (appState.view === 'study') {
+      return $('study-deck-panel').classList.contains('hidden')
+        ? $('study-chapters-panel')
+        : $('study-deck-panel');
+    }
+    return null;
+  }
+
+  function getSubjectReturnTarget(fromView, ses) {
+    if (fromView === 'study' || fromView === 'chapters') {
+      return fromView === 'study' ? $('btn-open-study') : $('btn-open-chapters');
+    }
+    if (ses?.runMode === 'ordered') return $('btn-open-chapters');
+    if (ses?.runMode === 'wrong') {
+      const wrongBtn = $('btn-start-wrong');
+      if (wrongBtn && !$('subj-wrong-banner')?.classList.contains('hidden')) return wrongBtn;
+    }
+    return $('btn-start-random');
+  }
+
+  function closeViewToSubject(sourceSnap, targetBtn) {
+    openSubject(appState.subjectKey, 'back', undefined, { keepComposed: Boolean(sourceSnap) });
+    if (sourceSnap && targetBtn) {
+      playCardShellMorph(sourceSnap, targetBtn, {
+        reverse: true,
+        panelReveal: true,
+        duration: 230,
+        returnElements: getSubjectReturnElements(targetBtn)
+      });
+    }
   }
 
   function handleBack() {
@@ -1340,7 +1498,10 @@
       return;
     }
     if (appState.view === 'chapters' || appState.view === 'quiz' || appState.view === 'summary' || appState.view === 'study') {
-      openSubject(appState.subjectKey, 'back');
+      const fromView = appState.view;
+      const ses = appState.activeSession;
+      const sourceSnap = captureCardShellMorph(getActiveSubViewMorphSource());
+      closeViewToSubject(sourceSnap, getSubjectReturnTarget(fromView, ses));
       return;
     }
     if (appState.view === 'subject') {
@@ -1520,7 +1681,7 @@
   }
 
   // ---------------- SUBJECT MENU ----------------
-  function openSubject(key, dir, launchElement) {
+  function openSubject(key, dir, launchElement, opts) {
     const useHeroMorph = appState.view === 'hub' && launchElement?.classList?.contains('subject-rect-card');
     if (useHeroMorph && (subjectHeroLayer || subjectHeroAnimations.length)) cancelAllTransitions(false);
     const heroSnapshot = useHeroMorph ? captureHomeSubjectMorph(launchElement, 'open') : null;
@@ -1528,7 +1689,7 @@
     const s = getSubject(key);
     appState.randomCount = s.counts[0];
     switchView('subject', dir, heroSnapshot ? { transitionType: 'hero' } : undefined);
-    renderSubjectMenu(Boolean(heroSnapshot), false);
+    renderSubjectMenu(Boolean(heroSnapshot), Boolean(opts?.keepComposed));
     if (heroSnapshot) {
       playHomeSubjectMorph(heroSnapshot, $('view-subject').querySelector('.subject-header-card'), 'open');
     }
@@ -1741,12 +1902,29 @@
     }
   }
 
-  function openChaptersMenu(dir, launchElement) {
-    const cardSnap = captureCardShellMorph(launchElement);
+  function openChaptersMenu(dir, launchElement, reverseOpts) {
+    const reverseSnap = reverseOpts?.reverseSnap || null;
+    const cardSnap = reverseSnap ? null : captureCardShellMorph(launchElement);
     switchView('chapters', dir);
-    renderChaptersMenu(Boolean(cardSnap));
-    if (cardSnap) {
-      playCardShellMorph(cardSnap, $('view-chapters'), { duration: 195, panelReveal: true });
+    renderChaptersMenu(Boolean(cardSnap || reverseSnap));
+    if (reverseSnap) {
+      const targetRow = reverseOpts.category
+        ? document.querySelector('#chapters-menu-list [data-chapter-category="' + CSS.escape(reverseOpts.category) + '"]')
+        : null;
+      if (targetRow) {
+        const returns = [
+          $('view-chapters').querySelector('.glass-card'),
+          ...Array.from(document.querySelectorAll('#chapters-menu-list .chapter-row-btn')).filter((el) => el !== targetRow)
+        ];
+        playCardShellMorph(reverseSnap, targetRow, {
+          reverse: true,
+          panelReveal: true,
+          duration: 225,
+          returnElements: returns
+        });
+      }
+    } else if (cardSnap) {
+      playCardShellMorph(cardSnap, $('view-chapters'), { duration: 250, panelReveal: true });
     }
   }
 
@@ -1900,6 +2078,7 @@
       label,
       mode,
       runMode: runModeOverride || mode,
+      originCategory: runModeOverride === 'ordered' ? label : null,
       items,
       idx: 0,
       withTimer: isExam ? true : withTimer,
@@ -1946,11 +2125,11 @@
 
     switchView('quiz', 'fwd');
     renderQuiz({ skipCardCascade: Boolean(cardSnap) });
-    if (cardSnap && playCardShellMorph(cardSnap, $('quiz-card'), { duration: 195 })) {
-      cascadeBubbles($('view-quiz'), '.quiz-hud, .quiz-controls, .quiz-sidebar', 35, { stepMs: 24, duration: 195 });
-    } else {
-      cascadeBubbles($('view-quiz'), '.quiz-hud, #quiz-card, #q-opts .opt-btn, .quiz-controls, .quiz-sidebar');
+    const quizLayout = $('view-quiz').querySelector('.quiz-layout');
+    if (cardSnap && playCardShellMorph(cardSnap, quizLayout, { duration: 250, panelReveal: true })) {
+      return;
     }
+    cascadeBubbles($('view-quiz'), '.quiz-hud, #quiz-card, #q-opts .opt-btn, .quiz-controls, .quiz-sidebar');
   }
 
   function renderQuiz(meta) {
@@ -2344,16 +2523,37 @@
     $('study-only-code').checked = false;
     showStudyChapters(Boolean(cardSnap));
     if (cardSnap) {
-      playCardShellMorph(cardSnap, $('study-chapters-panel'), { duration: 195, panelReveal: true });
+      playCardShellMorph(cardSnap, $('study-chapters-panel'), { duration: 250, panelReveal: true });
     }
   }
 
-  function showStudyChapters(skipListCascade) {
+  function showStudyChapters(skipListCascade, reverseOpts) {
+    const reverseSnap = reverseOpts?.reverseSnap || null;
     cancelAllTransitions(false);
     $('study-chapters-panel').classList.remove('hidden');
     $('study-deck-panel').classList.add('hidden');
     $('nav-back-label').textContent = getSubject().shortName;
-    renderStudyChapters(Boolean(skipListCascade));
+    renderStudyChapters(Boolean(skipListCascade || reverseSnap));
+    if (reverseSnap) {
+      restoreViewScroll('study', 'back');
+      const originKey = appState.study.originType;
+      const targetRow = originKey === 'filtered'
+        ? $('btn-study-open-filtered')
+        : (originKey ? document.querySelector('#study-chapters-list [data-study-category="' + CSS.escape(originKey) + '"]') : null);
+      if (targetRow) {
+        const returns = [
+          $('study-chapters-panel').querySelector('.glass-card'),
+          !$('study-search-results').classList.contains('hidden') ? $('study-search-results') : null,
+          ...Array.from(document.querySelectorAll('#study-chapters-list .chapter-row-btn')).filter((el) => el !== targetRow)
+        ].filter(Boolean);
+        playCardShellMorph(reverseSnap, targetRow, {
+          reverse: true,
+          panelReveal: true,
+          duration: 245,
+          returnElements: returns
+        });
+      }
+    }
   }
 
   function renderStudyChapters(keepComposed) {
@@ -2425,20 +2625,22 @@
 
   function openStudyDeck(list, catLabel, startIdx, launchElement) {
     if (!list || list.length === 0) return;
+    saveViewScroll('study');
     const cardSnap = captureCardShellMorph(launchElement);
     cancelAllTransitions(false);
     appState.study.list = list;
     appState.study.catLabel = catLabel;
+    appState.study.originType = launchElement?.id === 'btn-study-open-filtered' ? 'filtered' : catLabel;
     appState.study.idx = Math.max(0, Math.min(startIdx || 0, list.length - 1));
     appState.study.seenIndices = new Set([appState.study.idx]);
     $('study-chapters-panel').classList.add('hidden');
     $('study-deck-panel').classList.remove('hidden');
+    window.scrollTo(0, 0);
     renderStudyCard(true);
-    if (cardSnap && playCardShellMorph(cardSnap, $('study-card'), { duration: 195 })) {
-      cascadeBubbles($('study-deck-panel'), '.study-deck-bar, .quiz-controls', 35, { stepMs: 24, duration: 190 });
-    } else {
-      cascadeBubbles($('study-deck-panel'), '.study-deck-bar, #study-card, #st-q-opts .study-opt-row, .quiz-controls');
+    if (cardSnap && playCardShellMorph(cardSnap, $('study-deck-panel'), { duration: 265, panelReveal: true })) {
+      return;
     }
+    cascadeBubbles($('study-deck-panel'), '.study-deck-bar, #study-card, #st-q-opts .study-opt-row, .quiz-controls');
   }
 
   function findSmartNextStudyIdx(st) {
@@ -2953,11 +3155,12 @@
       closeExamExitModal();
       return;
     }
+    const sourceSnap = captureCardShellMorph($('view-quiz').querySelector('.quiz-layout'));
     stopQuizTimer();
     appState.activeSession = null;
     $('q-timer').classList.add('hidden');
     closeExamExitModal();
-    openSubject(appState.subjectKey, 'back');
+    closeViewToSubject(sourceSnap, $('btn-start-random'));
   }
 
   function snapExamExitSliderBack() {
@@ -3079,6 +3282,7 @@
 
   function openKpiModal(type, launchElement) {
     const cardSnap = captureCardShellMorph(launchElement);
+    activeKpiOriginType = type;
     const s = getSubject();
     const sp = getSubjProgress(s.key);
     const masteredSet = new Set(sp.masteredIds);
@@ -3180,15 +3384,20 @@
     }
 
     const backdrop = $('kpi-backdrop');
+    const modalEl = backdrop.querySelector('.glass-modal');
+    if (modalEl) {
+      modalEl.style.removeProperty('transition');
+      modalEl.style.removeProperty('transform');
+      modalEl.style.removeProperty('opacity');
+    }
     openBackdrop(backdrop);
     if (cardSnap) {
-      const modalEl = backdrop.querySelector('.glass-modal');
       if (modalEl) {
         modalEl.style.transition = 'none';
         modalEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
         modalEl.style.opacity = '1';
         void modalEl.offsetWidth;
-        if (!playCardShellMorph(cardSnap, modalEl, { duration: 195, modalSurface: true })) {
+        if (!playCardShellMorph(cardSnap, modalEl, { duration: 235, modalSurface: true })) {
           modalEl.style.removeProperty('transition');
           modalEl.style.removeProperty('transform');
           modalEl.style.removeProperty('opacity');
@@ -3200,7 +3409,38 @@
   }
 
   function closeKpiModal(instant) {
-    closeBackdrop($('kpi-backdrop'), instant);
+    const backdrop = $('kpi-backdrop');
+    const modalEl = backdrop ? backdrop.querySelector('.glass-modal') : null;
+    const originType = activeKpiOriginType;
+    activeKpiOriginType = null;
+    if (!backdrop || backdrop.classList.contains('hidden') || instant === true || prefersReducedMotion()) {
+      if (modalEl) {
+        modalEl.style.removeProperty('transition');
+        modalEl.style.removeProperty('opacity');
+      }
+      closeBackdrop(backdrop, instant);
+      return;
+    }
+    const originTile = originType && appState.view === 'subject'
+      ? document.querySelector('#subj-progress-area [data-kpi="' + CSS.escape(originType) + '"]')
+      : null;
+    const modalSnap = originTile && modalEl && !(subjectHeroLayer && activeHeroTarget === modalEl)
+      ? captureCardShellMorph(modalEl)
+      : null;
+    if (modalSnap && originTile) {
+      modalEl.style.transition = 'none';
+      modalEl.style.opacity = '0';
+      closeBackdrop(backdrop);
+      setTimeout(() => {
+        if (!backdrop.classList.contains('is-open')) {
+          modalEl.style.removeProperty('transition');
+          modalEl.style.removeProperty('opacity');
+        }
+      }, 270);
+      playCardShellMorph(modalSnap, originTile, { reverse: true, duration: 220, modalSurface: true });
+      return;
+    }
+    closeBackdrop(backdrop, instant);
   }
 
   function openAccountModal(defaultTab) {
@@ -3421,9 +3661,12 @@
     $('btn-q-prev').addEventListener('click', () => goQuizDelta(-1));
     $('btn-q-next').addEventListener('click', () => goQuizDelta(1));
     $('btn-quiz-back-cats').addEventListener('click', () => {
+      const ses = appState.activeSession;
+      const reverseSnap = captureCardShellMorph($('view-quiz').querySelector('.quiz-layout'));
+      const originCat = ses?.originCategory || ses?.label || null;
       stopQuizTimer();
       flushChapterProgress();
-      openChaptersMenu('back');
+      openChaptersMenu('back', undefined, reverseSnap ? { reverseSnap, category: originCat } : undefined);
     });
     $('btn-q-flag').addEventListener('click', toggleFlag);
     $('btn-q-map-mobile').addEventListener('click', () => openMapSheet($('btn-q-map-mobile')));
@@ -3436,13 +3679,20 @@
       const list = appState.activeSession?.wrongItems || [];
       if (list.length > 0) startSession(list, 'Reluare greșeli (' + list.length + ')', false, 'practice', true, 'wrong');
     });
-    $('btn-sum-home').addEventListener('click', () => openSubject(appState.subjectKey, 'back'));
+    $('btn-sum-home').addEventListener('click', () => {
+      const sourceSnap = captureCardShellMorph($('view-summary'));
+      closeViewToSubject(sourceSnap, getSubjectReturnTarget('summary', appState.activeSession));
+    });
     $('rev-filter-wrong').addEventListener('click', () => renderReview('wrong'));
     $('rev-filter-all').addEventListener('click', () => renderReview('all'));
 
     $('study-search').addEventListener('input', renderStudyChapters);
     $('study-only-code').addEventListener('change', renderStudyChapters);
-    $('btn-study-back-cats').addEventListener('click', () => { flushStudyProgress(); showStudyChapters(); });
+    $('btn-study-back-cats').addEventListener('click', () => {
+      const reverseSnap = captureCardShellMorph($('study-deck-panel'));
+      flushStudyProgress();
+      showStudyChapters(true, reverseSnap ? { reverseSnap } : undefined);
+    });
     $('btn-study-toggle-ans').addEventListener('click', () => {
       appState.study.hideAnswers = !appState.study.hideAnswers;
       renderStudyCard();
