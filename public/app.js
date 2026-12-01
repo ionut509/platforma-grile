@@ -227,6 +227,8 @@
     document.querySelectorAll('.segmented-control').forEach((ctrl) => syncSegmentedControl(ctrl, immediate));
   }
 
+  let isSwipeActive = false;
+
   function initLiquidLight() {
     if (prefersReducedMotion()) return;
     const selector = '.glass-card, .ios-btn, .glass-pill-btn, .icon-glass-btn, .account-pill-btn, .opt-btn, .kpi-tile-interactive, .chapter-row-btn, .chip, .run-card';
@@ -242,7 +244,7 @@
     }
 
     document.addEventListener('pointermove', (e) => {
-      if (e.pointerType === 'touch') return;
+      if (isSwipeActive || e.pointerType === 'touch') return;
       const target = e.target && e.target.closest ? e.target.closest(selector) : null;
       if (!target) return;
       pendingTarget = target;
@@ -250,7 +252,7 @@
       if (!rafId) {
         rafId = requestAnimationFrame(() => {
           rafId = 0;
-          if (pendingTarget && lastEvent) applyPos(pendingTarget, lastEvent);
+          if (!isSwipeActive && pendingTarget && lastEvent) applyPos(pendingTarget, lastEvent);
         });
       }
     }, { passive: true });
@@ -1207,25 +1209,37 @@
       }
     }
 
-    $('q-text').textContent = q.enunt;
-    const codeEl = $('q-code');
-    if (q.code) {
-      codeEl.textContent = q.code;
-      codeEl.classList.remove('hidden');
-      codeEl.scrollLeft = 0;
-    } else {
-      codeEl.classList.add('hidden');
-    }
-
     const optsEl = $('q-opts');
-    optsEl.innerHTML = '';
+    const sameQuestion = optsEl._sessionRef === ses && optsEl._renderedIdx === ses.idx && optsEl.children.length === item.mapped.length;
     const locked = ses.mode === 'practice' && item.selectedIdx !== null;
 
-    item.mapped.forEach((opt, i) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'opt-btn';
+    if (!sameQuestion) {
+      $('q-text').textContent = q.enunt;
+      const codeEl = $('q-code');
+      if (q.code) {
+        codeEl.textContent = q.code;
+        codeEl.classList.remove('hidden');
+        codeEl.scrollLeft = 0;
+      } else {
+        codeEl.classList.add('hidden');
+      }
+
+      optsEl.innerHTML = '';
+      item.mapped.forEach((opt, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'opt-btn';
+        btn.innerHTML = '<span class="opt-letter">' + (LETTERS[i] || (i + 1)) + '</span><span>' + escapeHtml(opt.text) + '</span>';
+        btn.addEventListener('click', () => pickOption(i));
+        optsEl.appendChild(btn);
+      });
+      optsEl._sessionRef = ses;
+      optsEl._renderedIdx = ses.idx;
+    }
+
+    Array.from(optsEl.children).forEach((btn, i) => {
       btn.disabled = locked;
+      btn.classList.remove('selected', 'correct', 'wrong', 'anim-just-selected', 'anim-just-ok', 'anim-just-wrong');
       if (ses.mode === 'practice' && item.selectedIdx !== null) {
         if (i === item.correctIdx) btn.classList.add('correct');
         else if (i === item.selectedIdx) btn.classList.add('wrong');
@@ -1237,23 +1251,22 @@
         else if (i === item.correctIdx) btn.classList.add('anim-just-ok');
         else btn.classList.add('anim-just-wrong');
       }
-      btn.innerHTML = '<span class="opt-letter">' + (LETTERS[i] || (i + 1)) + '</span><span>' + escapeHtml(opt.text) + '</span>';
-      btn.addEventListener('click', () => pickOption(i));
-      optsEl.appendChild(btn);
     });
 
     const expEl = $('q-exp');
-    expEl.classList.remove('anim-exp-enter');
     if (ses.mode === 'practice' && item.selectedIdx !== null) {
+      const wasHidden = expEl.classList.contains('hidden');
       expEl.innerHTML = q.explanation
         ? '<strong>Explicație:</strong> ' + escapeHtml(q.explanation)
         : '<strong>Răspuns corect:</strong> ' + LETTERS[item.correctIdx];
       expEl.classList.remove('hidden');
-      if (meta && typeof meta.justPicked === 'number' && !prefersReducedMotion()) {
+      if (wasHidden && meta && typeof meta.justPicked === 'number' && !prefersReducedMotion()) {
+        expEl.classList.remove('anim-exp-enter');
         void expEl.offsetWidth;
         expEl.classList.add('anim-exp-enter');
       }
     } else {
+      expEl.classList.remove('anim-exp-enter');
       expEl.classList.add('hidden');
     }
 
@@ -1262,7 +1275,18 @@
     flagBtn.classList.toggle('flagged', item.flagged);
     if (meta && meta.justFlagged) triggerPop(flagBtn, 'anim-pop');
     $('flag-txt').textContent = item.flagged ? 'Marcată' : 'Revizuire';
-    $('btn-q-next').textContent = (ses.idx + 1 < total) ? 'Următoarea →' : 'Finalizează →';
+
+    const allAnswered = ans === total;
+    const nextBtn = $('btn-q-next');
+    nextBtn.textContent = allAnswered ? 'Finalizează →' : 'Următoarea →';
+    nextBtn.disabled = !allAnswered && findSmartNextQuizIdx(ses) === null;
+
+    ['btn-finish-desktop', 'btn-finish-mobile'].forEach((id) => {
+      const fBtn = $(id);
+      if (!fBtn) return;
+      fBtn.disabled = !allAnswered;
+      fBtn.title = allAnswered ? '' : 'Răspunde la toate întrebările pentru a finaliza';
+    });
 
     renderNavGrids(ses);
   }
@@ -1270,24 +1294,34 @@
   function renderNavGrids(ses) {
     ['nav-grid-desktop', 'nav-grid-mobile'].forEach((gridId) => {
       const nav = $(gridId);
-      nav.innerHTML = '';
-      ses.items.forEach((it, i) => {
-        const cell = document.createElement('button');
-        cell.type = 'button';
-        cell.className = 'nav-cell';
-        cell.textContent = String(i + 1);
-        if (i === ses.idx) cell.classList.add('cur');
-        if (it.flagged) cell.classList.add('flagged');
-        if (it.selectedIdx !== null) {
-          if (ses.mode === 'exam') cell.classList.add('ans');
-          else cell.classList.add(it.selectedIdx === it.correctIdx ? 'ok' : 'bad');
-        }
-        cell.addEventListener('click', () => {
-          ses.idx = i;
-          closeMapSheet();
-          renderQuiz();
+      if (nav._sesRef !== ses || nav.children.length !== ses.items.length) {
+        nav.innerHTML = '';
+        ses.items.forEach((_, i) => {
+          const cell = document.createElement('button');
+          cell.type = 'button';
+          cell.className = 'nav-cell';
+          cell.textContent = String(i + 1);
+          cell.addEventListener('click', () => {
+            ses.idx = i;
+            closeMapSheet();
+            renderQuiz();
+          });
+          nav.appendChild(cell);
         });
-        nav.appendChild(cell);
+        nav._sesRef = ses;
+      }
+
+      ses.items.forEach((it, i) => {
+        const cell = nav.children[i];
+        if (!cell) return;
+        let cls = 'nav-cell';
+        if (i === ses.idx) cls += ' cur';
+        if (it.flagged) cls += ' flagged';
+        if (it.selectedIdx !== null) {
+          if (ses.mode === 'exam') cls += ' ans';
+          else cls += (it.selectedIdx === it.correctIdx ? ' ok' : ' bad');
+        }
+        if (cell.className !== cls) cell.className = cls;
       });
     });
   }
@@ -1311,6 +1345,22 @@
     renderQuiz({ justFlagged: true });
   }
 
+  function findSmartNextQuizIdx(ses) {
+    if (!ses || !ses.items || ses.items.length === 0) return null;
+    const hasUnansweredAfter = ses.items.some((it, i) => i > ses.idx && it.selectedIdx === null);
+    if (ses.idx + 1 < ses.items.length && hasUnansweredAfter) {
+      return ses.idx + 1;
+    }
+    const firstUnans = ses.items.findIndex((it) => it.selectedIdx === null);
+    if (firstUnans !== -1 && firstUnans !== ses.idx) {
+      return firstUnans;
+    }
+    if (ses.idx + 1 < ses.items.length) {
+      return ses.idx + 1;
+    }
+    return null;
+  }
+
   function goQuizDelta(delta) {
     const ses = appState.activeSession;
     if (!ses || ses.finished) return;
@@ -1320,13 +1370,17 @@
         renderQuiz();
       });
     } else if (delta > 0) {
-      if (ses.idx + 1 < ses.items.length) {
+      const allAnswered = ses.items.every((it) => it.selectedIdx !== null);
+      if (allAnswered) {
+        finishQuiz({ timedOut: false });
+        return;
+      }
+      const nextIdx = findSmartNextQuizIdx(ses);
+      if (nextIdx !== null) {
         appState.quizSwipe.animateStep(1, () => {
-          ses.idx++;
+          ses.idx = nextIdx;
           renderQuiz();
         });
-      } else {
-        finishQuiz({ timedOut: false });
       }
     }
   }
@@ -1334,11 +1388,20 @@
   async function finishQuiz(opts) {
     const ses = appState.activeSession;
     if (!ses || ses.finished) return;
+    const timedOut = Boolean(opts && opts.timedOut);
+    if (!timedOut) {
+      const firstUnans = ses.items.findIndex((it) => it.selectedIdx === null);
+      if (firstUnans !== -1) {
+        if (firstUnans !== ses.idx) {
+          ses.idx = firstUnans;
+          renderQuiz();
+        }
+        return;
+      }
+    }
     ses.finished = true;
     stopQuizTimer();
     closeMapSheet();
-
-    const timedOut = Boolean(opts && opts.timedOut);
     let ok = 0, bad = 0, unans = 0;
     const catStats = {};
     const wrongItems = [];
@@ -1567,9 +1630,27 @@
     appState.study.list = list;
     appState.study.catLabel = catLabel;
     appState.study.idx = Math.max(0, Math.min(startIdx || 0, list.length - 1));
+    appState.study.seenIndices = new Set([appState.study.idx]);
     $('study-chapters-panel').classList.add('hidden');
     $('study-deck-panel').classList.remove('hidden');
     renderStudyCard();
+  }
+
+  function findSmartNextStudyIdx(st) {
+    if (!st || !st.list || st.list.length === 0) return null;
+    const seen = st.seenIndices || new Set();
+    const hasUnseenAfter = st.list.some((_, i) => i > st.idx && !seen.has(i));
+    if (st.idx + 1 < st.list.length && hasUnseenAfter) {
+      return st.idx + 1;
+    }
+    const firstUnseen = st.list.findIndex((_, i) => !seen.has(i));
+    if (firstUnseen !== -1 && firstUnseen !== st.idx) {
+      return firstUnseen;
+    }
+    if (st.idx + 1 < st.list.length) {
+      return st.idx + 1;
+    }
+    return null;
   }
 
   function renderStudyCard() {
@@ -1581,26 +1662,36 @@
     $('study-deck-pos').textContent = (st.idx + 1) + ' / ' + st.list.length;
     $('btn-study-toggle-ans').textContent = st.hideAnswers ? 'Arată răspuns' : 'Ascunde răspuns';
 
-    $('st-q-num').textContent = '#' + q.id + ' · ' + q.category;
-    $('st-q-src').textContent = q.source;
-    $('st-q-text').textContent = q.enunt;
+    const optsEl = $('st-q-opts');
+    const sameCard = optsEl._qRef === q && optsEl.children.length === q.options.length;
 
-    const codeEl = $('st-q-code');
-    if (q.code) {
-      codeEl.textContent = q.code;
-      codeEl.classList.remove('hidden');
-      codeEl.scrollLeft = 0;
-    } else {
-      codeEl.classList.add('hidden');
+    if (!sameCard) {
+      $('st-q-num').textContent = '#' + q.id + ' · ' + q.category;
+      $('st-q-src').textContent = q.source;
+      $('st-q-text').textContent = q.enunt;
+
+      const codeEl = $('st-q-code');
+      if (q.code) {
+        codeEl.textContent = q.code;
+        codeEl.classList.remove('hidden');
+        codeEl.scrollLeft = 0;
+      } else {
+        codeEl.classList.add('hidden');
+      }
+
+      optsEl.innerHTML = q.options.map((opt, i) =>
+        '<div class="study-opt-row">' +
+          '<span class="opt-letter">' + (LETTERS[i] || (i + 1)) + '</span>' +
+          '<span>' + escapeHtml(opt) + '</span>' +
+        '</div>'
+      ).join('');
+      optsEl._qRef = q;
     }
 
-    $('st-q-opts').innerHTML = q.options.map((opt, i) => {
+    Array.from(optsEl.children).forEach((row, i) => {
       const isCor = !st.hideAnswers && i === q.correct;
-      return '<div class="study-opt-row' + (isCor ? ' is-correct' : '') + '">' +
-        '<span class="opt-letter">' + (LETTERS[i] || (i + 1)) + '</span>' +
-        '<span>' + escapeHtml(opt) + (isCor ? ' ✓' : '') + '</span>' +
-      '</div>';
-    }).join('');
+      row.classList.toggle('is-correct', isCor);
+    });
 
     const expEl = $('st-q-exp');
     if (!st.hideAnswers && q.explanation) {
@@ -1610,17 +1701,37 @@
       expEl.classList.add('hidden');
     }
 
+    if (!st.seenIndices) st.seenIndices = new Set();
+    st.seenIndices.add(st.idx);
+    const allStudySeen = st.seenIndices.size >= st.list.length;
+
     $('btn-st-prev').disabled = st.idx === 0;
-    $('btn-st-next').disabled = st.idx + 1 >= st.list.length;
+    const stNextBtn = $('btn-st-next');
+    stNextBtn.textContent = allStudySeen ? 'Finalizează →' : 'Următoarea →';
+    stNextBtn.disabled = !allStudySeen && findSmartNextStudyIdx(st) === null;
 
     markStudiedQuestion(q.id);
   }
 
   function goStudyDelta(delta) {
     const st = appState.study;
-    const nextIdx = st.idx + delta;
-    if (nextIdx < 0 || nextIdx >= st.list.length) return;
-    appState.studySwipe.animateStep(delta > 0 ? 1 : -1, () => {
+    if (delta < 0) {
+      if (st.idx <= 0) return;
+      appState.studySwipe.animateStep(-1, () => {
+        st.idx--;
+        renderStudyCard();
+      });
+      return;
+    }
+    const allStudySeen = st.seenIndices && st.seenIndices.size >= st.list.length;
+    if (allStudySeen) {
+      flushStudyProgress();
+      showStudyChapters();
+      return;
+    }
+    const nextIdx = findSmartNextStudyIdx(st);
+    if (nextIdx === null) return;
+    appState.studySwipe.animateStep(1, () => {
       st.idx = nextIdx;
       renderStudyCard();
     });
@@ -1677,7 +1788,9 @@
   function attachSwipeDeck(stageEl, cardEl, canMoveFn, onMoveFn) {
     const glowEl = stageEl.querySelector('.swipe-edge-glow');
     let startX = 0, startY = 0, lastX = 0, lastT = 0, vx = 0, dx = 0;
+    let pendingCurX = 0, moveRaf = 0;
     let tracking = false, axis = null, animating = false, activePointerId = null, suppressClick = false;
+    let exitTimer = null, enterTimer = null;
 
     function setGlow(leftAmt, rightAmt) {
       if (!glowEl) return;
@@ -1686,36 +1799,72 @@
     }
 
     function resetCardStyle() {
+      cardEl.classList.remove('is-swiping');
       cardEl.style.transition = '';
       cardEl.style.transform = '';
       cardEl.style.opacity = '';
       setGlow(0, 0);
     }
 
-    function animateStep(dir, swapCallback) {
-      if (animating) { swapCallback(); return; }
+    function animateStep(dir, swapCallback, startDx) {
       if (prefersReducedMotion()) { swapCallback(); resetCardStyle(); return; }
+      if (animating) {
+        if (exitTimer) { clearTimeout(exitTimer); exitTimer = null; }
+        if (enterTimer) { clearTimeout(enterTimer); enterTimer = null; }
+        animating = false;
+        swapCallback();
+        resetCardStyle();
+        return;
+      }
+
       animating = true;
+      isSwipeActive = false;
+      cardEl.classList.remove('is-swiping');
       setGlow(0, 0);
 
-      cardEl.style.transition = 'transform 165ms cubic-bezier(0.32, 0.72, 0, 1), opacity 145ms ease';
-      cardEl.style.transform = 'translate3d(' + (-dir * 86) + 'px, 0, 0) rotate(' + (-dir * 1.6) + 'deg) scale(0.955)';
+      const curDx = typeof startDx === 'number' ? startDx : 0;
+      const exitX = Math.abs(curDx) > 20 ? (curDx - dir * 110) : (-dir * 64);
+      const exitDur = Math.abs(curDx) > 20 ? 115 : 110;
+
+      cardEl.style.transition = 'transform ' + exitDur + 'ms cubic-bezier(0.32, 0.72, 0, 1), opacity ' + exitDur + 'ms ease';
+      cardEl.style.transform = 'translate3d(' + exitX.toFixed(1) + 'px, 0, 0) scale(0.972)';
       cardEl.style.opacity = '0';
 
-      setTimeout(() => {
+      exitTimer = setTimeout(() => {
+        exitTimer = null;
         swapCallback();
         cardEl.style.transition = 'none';
-        cardEl.style.transform = 'translate3d(' + (dir * 72) + 'px, 0, 0) rotate(' + (dir * 1.2) + 'deg) scale(0.965)';
-        cardEl.style.opacity = '0';
+        cardEl.style.transform = 'translate3d(' + (dir * 54) + 'px, 0, 0) scale(0.978)';
+        cardEl.style.opacity = '0.18';
         void cardEl.offsetWidth;
-        cardEl.style.transition = 'transform 360ms cubic-bezier(0.22, 1.14, 0.36, 1), opacity 240ms ease';
-        cardEl.style.transform = 'translate3d(0, 0, 0) rotate(0deg) scale(1)';
+        cardEl.style.transition = 'transform 250ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease';
+        cardEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
         cardEl.style.opacity = '1';
-        setTimeout(() => {
+        enterTimer = setTimeout(() => {
+          enterTimer = null;
           resetCardStyle();
           animating = false;
-        }, 380);
-      }, 155);
+        }, 260);
+      }, exitDur - 8);
+    }
+
+    function paintDrag() {
+      moveRaf = 0;
+      if (!tracking || axis !== 'x') return;
+      const curX = pendingCurX;
+      const dir = curX < 0 ? 1 : -1;
+      const allowed = canMoveFn(dir);
+      dx = allowed
+        ? curX
+        : Math.sign(curX) * (1 - 1 / (1 + Math.abs(curX) / 95)) * 52;
+
+      const scale = 1 - Math.min(0.024, Math.abs(dx) / 1800);
+      const opacity = Math.max(0.72, 1 - Math.abs(dx) / 540);
+      cardEl.style.transform = 'translate3d(' + dx.toFixed(1) + 'px, 0, 0) scale(' + scale.toFixed(4) + ')';
+      cardEl.style.opacity = opacity.toFixed(3);
+
+      const intensity = allowed ? Math.min(1, Math.abs(dx) / 140) : Math.min(0.45, Math.abs(dx) / 80);
+      setGlow(dx > 0 ? intensity : 0, dx < 0 ? intensity : 0);
     }
 
     stageEl.addEventListener('click', (e) => {
@@ -1740,6 +1889,7 @@
       lastT = performance.now();
       vx = 0;
       dx = 0;
+      pendingCurX = 0;
       axis = null;
       suppressClick = false;
       tracking = true;
@@ -1756,11 +1906,13 @@
         if (axis !== 'x') {
           tracking = false;
           activePointerId = null;
+          isSwipeActive = false;
           resetCardStyle();
           return;
         }
         suppressClick = true;
-        cardEl.style.transition = 'none';
+        isSwipeActive = true;
+        cardEl.classList.add('is-swiping');
         try { stageEl.setPointerCapture(e.pointerId); } catch (_) {}
       }
 
@@ -1772,28 +1924,21 @@
       vx = vx * 0.45 + instVx * 0.55;
       lastX = e.clientX;
       lastT = now;
+      pendingCurX = curX;
 
-      const dir = curX < 0 ? 1 : -1;
-      const allowed = canMoveFn(dir);
-      if (allowed) {
-        dx = curX;
-      } else {
-        dx = Math.sign(curX) * (1 - 1 / (1 + Math.abs(curX) / 95)) * 56;
+      if (!moveRaf) {
+        moveRaf = requestAnimationFrame(paintDrag);
       }
-
-      const rot = Math.max(-3, Math.min(3, dx * 0.016));
-      const scale = 1 - Math.min(0.032, Math.abs(dx) / 1400);
-      const opacity = Math.max(0.62, 1 - Math.abs(dx) / 420);
-      cardEl.style.transform = 'translate3d(' + dx.toFixed(1) + 'px, 0, 0) rotate(' + rot.toFixed(2) + 'deg) scale(' + scale.toFixed(4) + ')';
-      cardEl.style.opacity = opacity.toFixed(3);
-
-      const intensity = allowed ? Math.min(1, Math.abs(dx) / 140) : Math.min(0.45, Math.abs(dx) / 80);
-      setGlow(dx > 0 ? intensity : 0, dx < 0 ? intensity : 0);
     }, { passive: false });
 
     function finishPointer(e) {
       if (!tracking || (e && e.pointerId !== activePointerId)) return;
       tracking = false;
+      isSwipeActive = false;
+      if (moveRaf) {
+        cancelAnimationFrame(moveRaf);
+        moveRaf = 0;
+      }
       try {
         if (activePointerId !== null && stageEl.hasPointerCapture && stageEl.hasPointerCapture(activePointerId)) {
           stageEl.releasePointerCapture(activePointerId);
@@ -1801,19 +1946,25 @@
       } catch (_) {}
       activePointerId = null;
 
-      const stageW = stageEl.clientWidth || 360;
-      const threshold = Math.min(72, stageW * 0.18);
-      const dir = dx < 0 ? 1 : -1;
-      const flick = Math.abs(vx) > 0.42 && Math.abs(dx) > 22 && ((dir > 0 && vx < 0) || (dir < 0 && vx > 0));
+      if (axis === 'x') {
+        const finalCurX = pendingCurX;
+        const dir = finalCurX < 0 ? 1 : -1;
+        const allowed = canMoveFn(dir);
+        dx = allowed ? finalCurX : Math.sign(finalCurX) * (1 - 1 / (1 + Math.abs(finalCurX) / 95)) * 52;
+        const stageW = stageEl.clientWidth || 360;
+        const threshold = Math.min(68, stageW * 0.17);
+        const flick = Math.abs(vx) > 0.36 && Math.abs(dx) > 18 && ((dir > 0 && vx < 0) || (dir < 0 && vx > 0));
 
-      if (axis === 'x' && (Math.abs(dx) > threshold || flick) && canMoveFn(dir)) {
-        animateStep(dir, () => onMoveFn(dir));
-      } else if (axis === 'x') {
-        setGlow(0, 0);
-        cardEl.style.transition = 'transform 340ms cubic-bezier(0.28, 1.18, 0.34, 1), opacity 220ms ease';
-        cardEl.style.transform = 'translate3d(0, 0, 0) rotate(0deg) scale(1)';
-        cardEl.style.opacity = '1';
-        setTimeout(resetCardStyle, 350);
+        if ((Math.abs(dx) > threshold || flick) && allowed) {
+          animateStep(dir, () => onMoveFn(dir), dx);
+        } else {
+          setGlow(0, 0);
+          cardEl.classList.remove('is-swiping');
+          cardEl.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease';
+          cardEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
+          cardEl.style.opacity = '1';
+          setTimeout(resetCardStyle, 270);
+        }
       }
 
       if (suppressClick) {
@@ -1821,6 +1972,7 @@
       }
       dx = 0;
       vx = 0;
+      pendingCurX = 0;
       axis = null;
     }
 
@@ -2257,13 +2409,22 @@
       $('quiz-card'),
       (dir) => {
         const ses = appState.activeSession;
-        if (!ses) return false;
-        return dir < 0 ? ses.idx > 0 : ses.idx + 1 < ses.items.length;
+        if (!ses || ses.finished) return false;
+        if (dir < 0) return ses.idx > 0;
+        return findSmartNextQuizIdx(ses) !== null;
       },
       (dir) => {
         const ses = appState.activeSession;
-        ses.idx += dir;
-        renderQuiz();
+        if (dir < 0) {
+          ses.idx--;
+          renderQuiz();
+        } else {
+          const nextIdx = findSmartNextQuizIdx(ses);
+          if (nextIdx !== null) {
+            ses.idx = nextIdx;
+            renderQuiz();
+          }
+        }
       }
     );
 
@@ -2272,11 +2433,21 @@
       $('study-card'),
       (dir) => {
         const st = appState.study;
-        return dir < 0 ? st.idx > 0 : st.idx + 1 < st.list.length;
+        if (dir < 0) return st.idx > 0;
+        return findSmartNextStudyIdx(st) !== null;
       },
       (dir) => {
-        appState.study.idx += dir;
-        renderStudyCard();
+        const st = appState.study;
+        if (dir < 0) {
+          st.idx--;
+          renderStudyCard();
+        } else {
+          const nextIdx = findSmartNextStudyIdx(st);
+          if (nextIdx !== null) {
+            st.idx = nextIdx;
+            renderStudyCard();
+          }
+        }
       }
     );
 
