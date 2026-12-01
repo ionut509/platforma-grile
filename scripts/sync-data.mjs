@@ -44,7 +44,7 @@ const subjects = [
     accent: '#0A84FF',
     summary: 'OOP, Baze Java & Excepții, Stream API, Colecții, JDBC/JPA, Spring Boot & REST',
     examDefaultCount: 20,
-    counts: [20, 40, 84],
+    counts: [20, 30, 84],
     categoryOrder: [
       'Baze Java & Excepții',
       'OOP',
