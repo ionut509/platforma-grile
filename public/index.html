@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="ro" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Platformă Grile — Java &amp; Ingineria Programării</title>
+  <script>
+    (function () {
+      try {
+        var theme = localStorage.getItem('grile_theme');
+        if (theme === 'light') {
+          document.documentElement.classList.remove('dark');
+        } else {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+  </div>
+
+  <header class="topbar glass-nav">
+    <div class="topbar-inner">
+      <div class="nav-left">
+        <button id="btn-nav-back" class="glass-pill-btn hidden" type="button" aria-label="Înapoi">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+          <span id="nav-back-label">Materii</span>
+        </button>
+        <div id="nav-brand" class="brand-lockup">
+          <span class="brand-dot"></span>
+          <div>
+            <div class="brand-title" id="top-title">Platformă Grile</div>
+            <div class="brand-sub" id="top-sub">Pregătire Examene</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="nav-right">
+        <button id="btn-theme" class="icon-glass-btn" type="button" aria-label="Schimbă tema">
+          <svg id="ic-sun" class="ic hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <svg id="ic-moon" class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+
+        <button id="btn-account" class="account-pill-btn" type="button" aria-label="Cont utilizator">
+          <span id="account-avatar" class="avatar-circle hidden"></span>
+          <svg id="ic-user" class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21a8 8 0 1 0-16 0"/><circle cx="12" cy="8" r="4.5"/></svg>
+          <span id="account-btn-label" class="account-btn-label">Cont</span>
+          <span id="account-sync-dot" class="sync-dot hidden"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-shell">
+    <!-- 1. MAIN HUB -->
+    <section id="view-hub" class="view">
+      <div class="hub-hero">
+        <div class="hero-kicker" id="hub-kicker">SESIUNE EXAMENE</div>
+        <h1 class="hero-title" id="hub-title">Alege materia</h1>
+        <p class="hero-desc" id="hub-desc">Selectează o disciplină pentru simulare examen, practică cu timer sau mod studiu pe capitole.</p>
+      </div>
+
+      <div id="hub-subjects" class="subject-stack"></div>
+
+      <div id="hub-bottom" class="hub-bottom"></div>
+    </section>
+
+    <!-- 2. SUBJECT MENU -->
+    <section id="view-subject" class="view hidden">
+      <div class="subject-header-card glass-card">
+        <div class="subject-head-top">
+          <div id="subj-badge-icon" class="subj-icon-lg"></div>
+          <div class="subj-head-info">
+            <h2 id="subj-title" class="section-h2"></h2>
+            <p id="subj-desc" class="muted-text"></p>
+          </div>
+        </div>
+        <div id="subj-progress-area"></div>
+      </div>
+
+      <div id="subj-wrong-banner" class="wrong-banner glass-card hidden">
+        <div>
+          <div class="wrong-banner-title" id="subj-wrong-txt"></div>
+          <div class="muted-text-sm">Antrenează exact întrebările la care ai greșit anterior.</div>
+        </div>
+        <button id="btn-start-wrong" class="ios-btn ios-btn-amber" type="button">Antrenează greșelile</button>
+      </div>
+
+      <div class="subject-grid">
+        <!-- Random & Exam Card -->
+        <div class="glass-card mode-card">
+          <div class="card-head-row">
+            <div>
+              <h3 class="card-title">Simulare &amp; Mod Random</h3>
+              <p class="muted-text-sm" id="mode-helper-txt"></p>
+            </div>
+          </div>
+
+          <div class="segmented-control" role="tablist" aria-label="Mod evaluare">
+            <button id="seg-practice" class="seg-btn active" type="button" data-mode="practice">Practică</button>
+            <button id="seg-exam" class="seg-btn" type="button" data-mode="exam">Examen Real</button>
+          </div>
+
+          <div class="field-label">NUMĂR ÎNTREBĂRI</div>
+          <div id="random-count-chips" class="chip-row"></div>
+
+          <div class="toggle-group">
+            <label class="ios-switch-row">
+              <span>Amestecă variantele (A–E)</span>
+              <input type="checkbox" id="chk-shuffle-opts" checked>
+              <span class="ios-switch"></span>
+            </label>
+
+            <label class="ios-switch-row" id="row-timer-toggle">
+              <div>
+                <span>Cronometru activ</span>
+                <div class="muted-text-xs" id="timer-sub-note">Începe de la 00:00 și măsoară durata</div>
+              </div>
+              <input type="checkbox" id="chk-use-timer" checked>
+              <span class="ios-switch"></span>
+            </label>
+          </div>
+
+          <button id="btn-start-random" class="ios-btn ios-btn-primary ios-btn-full" type="button">
+            Pornește Practica
+          </button>
+        </div>
+
+        <!-- Study Mode Card + Ordered Chapters -->
+        <div class="right-col-stack">
+          <button id="btn-open-study" class="glass-card study-cta-card" type="button">
+            <div class="study-cta-left">
+              <div class="study-cta-icon">
+                <svg class="ic-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+              </div>
+              <div>
+                <div class="card-title">Mod Studiu &amp; Swipe</div>
+                <div class="muted-text-sm" id="study-cta-sub">Pe capitole, răspuns corect și explicație</div>
+              </div>
+            </div>
+            <svg class="ic chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+          </button>
+
+          <div class="glass-card">
+            <div class="card-head-row" style="margin-bottom: 10px;">
+              <div>
+                <h3 class="card-title">Mod Ordonat (Quiz pe Capitole)</h3>
+                <p class="muted-text-sm">Parcurge întrebările în ordine fixă pe fiecare capitol.</p>
+              </div>
+            </div>
+            <div id="subj-chapters-list" class="chapter-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recent Runs (only visible when logged in) -->
+      <div id="subj-runs-card" class="glass-card hidden" style="margin-top: 14px;">
+        <div class="card-head-row" style="margin-bottom: 10px;">
+          <h3 class="card-title">Run-uri anterioare</h3>
+          <span class="pill-tag" id="subj-runs-count">0</span>
+        </div>
+        <div id="subj-runs-list" class="runs-list"></div>
+      </div>
+    </section>
+
+    <!-- 3. QUIZ VIEW -->
+    <section id="view-quiz" class="view hidden">
+      <div class="quiz-layout">
+        <div class="quiz-main">
+          <div class="quiz-hud glass-card">
+            <div class="hud-top">
+              <div class="hud-left">
+                <span class="pill-tag" id="q-cat">Categorie</span>
+                <span class="muted-text-xs" id="q-src"></span>
+              </div>
+              <div class="hud-right">
+                <span class="timer-pill hidden" id="q-timer">00:00</span>
+                <span class="hud-progress" id="q-progress">1 / 20</span>
+                <span class="score-chip ok hidden" id="q-ok">0</span>
+                <span class="score-chip bad hidden" id="q-bad">0</span>
+              </div>
+            </div>
+            <div class="ios-progress-track">
+              <div class="ios-progress-fill" id="quiz-prog-fill"></div>
+            </div>
+          </div>
+
+          <div id="quiz-swipe-stage" class="swipe-stage">
+            <div id="quiz-card" class="glass-card question-card">
+              <div class="q-text" id="q-text"></div>
+              <pre class="code-box hidden" id="q-code"></pre>
+              <div class="opts" id="q-opts"></div>
+              <div class="exp-box hidden" id="q-exp"></div>
+            </div>
+          </div>
+
+          <div class="quiz-controls glass-card">
+            <button id="btn-q-prev" class="ios-btn ios-btn-ghost" type="button">← Înapoi</button>
+            <button id="btn-q-flag" class="ios-btn ios-btn-ghost flag-btn" type="button" title="Marchează pentru revizuire">
+              <svg class="ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+              <span id="flag-txt">Revizuire</span>
+            </button>
+            <button id="btn-q-map-mobile" class="ios-btn ios-btn-ghost mobile-only-btn" type="button">
+              Hartă (<span id="nav-ans-mobile">0/20</span>)
+            </button>
+            <button id="btn-q-next" class="ios-btn ios-btn-primary" type="button">Următoarea →</button>
+          </div>
+        </div>
+
+        <aside class="quiz-sidebar glass-card desktop-only-sidebar">
+          <div class="card-head-row" style="margin-bottom: 10px;">
+            <h3 class="card-title">Harta întrebărilor</h3>
+            <span class="muted-text-xs" id="nav-ans-desktop">0/20</span>
+          </div>
+          <div id="nav-grid-desktop" class="nav-grid"></div>
+          <button id="btn-finish-desktop" class="ios-btn ios-btn-primary ios-btn-full" style="margin-top: 14px;" type="button">
+            Finalizează testul
+          </button>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 4. SUMMARY VIEW -->
+    <section id="view-summary" class="view hidden">
+      <div id="sum-timeout-banner" class="timeout-banner glass-card hidden">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        <div>
+          <strong>Timpul a expirat!</strong>
+          <div class="muted-text-sm">Examenul s-a încheiat automat la 00:00 și răspunsurile selectate au fost notate.</div>
+        </div>
+      </div>
+
+      <div class="glass-card summary-hero">
+        <div class="sum-top-row">
+          <div>
+            <div class="muted-text-xs" id="sum-mode"></div>
+            <div class="sum-grade-row">
+              <span class="sum-grade" id="sum-grade"></span>
+              <span id="sum-status-pill" class="pill-tag hidden"></span>
+            </div>
+            <div class="sum-subscore" id="sum-breakdown"></div>
+          </div>
+          <div class="sum-badges">
+            <span class="timer-pill" id="sum-time"></span>
+            <span class="muted-text-xs" id="sum-sync-note"></span>
+          </div>
+        </div>
+
+        <div class="sum-actions">
+          <button id="btn-retry-wrong" class="ios-btn ios-btn-amber hidden" type="button">Reia greșelile</button>
+          <button id="btn-sum-home" class="ios-btn ios-btn-ghost" type="button">Înapoi la materie</button>
+        </div>
+      </div>
+
+      <div class="glass-card" style="margin-top: 14px;">
+        <h3 class="card-title" style="margin-bottom: 12px;">Performanță pe capitole</h3>
+        <div id="sum-cats"></div>
+      </div>
+
+      <div class="glass-card" style="margin-top: 14px;">
+        <div class="card-head-row" style="margin-bottom: 12px;">
+          <h3 class="card-title">Revizuire întrebări</h3>
+          <div class="segmented-control compact">
+            <button id="rev-filter-wrong" class="seg-btn active" type="button">Doar greșite</button>
+            <button id="rev-filter-all" class="seg-btn" type="button">Toate</button>
+          </div>
+        </div>
+        <div id="sum-review"></div>
+      </div>
+    </section>
+
+    <!-- 5. STUDY MODE VIEW -->
+    <section id="view-study" class="view hidden">
+      <!-- Sub-view A: Chapter selector + Search -->
+      <div id="study-chapters-panel">
+        <div class="glass-card" style="margin-bottom: 14px;">
+          <h2 class="section-h2" id="study-subj-title" style="margin-bottom: 6px;">Mod Studiu</h2>
+          <p class="muted-text-sm" style="margin-bottom: 12px;">Alege capitolul dorit pentru a răsfoi grilele cu swipe, răspunsul corect și explicația completă.</p>
+          <div class="study-filter-bar">
+            <input type="search" id="study-search" class="ios-input" placeholder="Caută în enunț, cod sau variante...">
+            <label class="ios-pill-toggle">
+              <input type="checkbox" id="study-only-code">
+              <span>Doar cu cod</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="study-search-results" class="hidden" style="margin-bottom: 14px;"></div>
+        <div id="study-chapters-list" class="chapter-list"></div>
+      </div>
+
+      <!-- Sub-view B: Swipeable Study Deck -->
+      <div id="study-deck-panel" class="hidden">
+        <div class="study-deck-bar glass-card">
+          <button id="btn-study-back-cats" class="glass-pill-btn" type="button">
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+            <span>Capitole</span>
+          </button>
+          <div class="study-deck-meta">
+            <div class="study-deck-cat" id="study-deck-cat">Capitol</div>
+            <div class="muted-text-xs" id="study-deck-pos">1 / 10</div>
+          </div>
+          <div class="study-deck-tools">
+            <button id="btn-study-toggle-ans" class="glass-pill-btn" type="button">Ascunde răspuns</button>
+            <button id="btn-study-list" class="glass-pill-btn" type="button">Listă</button>
+          </div>
+        </div>
+
+        <div id="study-swipe-stage" class="swipe-stage">
+          <div id="study-card" class="glass-card question-card">
+            <div class="study-card-head">
+              <span class="pill-tag" id="st-q-num">#1</span>
+              <span class="muted-text-xs" id="st-q-src"></span>
+            </div>
+            <div class="q-text" id="st-q-text"></div>
+            <pre class="code-box hidden" id="st-q-code"></pre>
+            <div class="study-opts" id="st-q-opts"></div>
+            <div class="exp-box hidden" id="st-q-exp"></div>
+          </div>
+        </div>
+
+        <div class="quiz-controls glass-card">
+          <button id="btn-st-prev" class="ios-btn ios-btn-ghost" type="button">← Anterioară</button>
+          <span class="swipe-hint-pill">Glisează stânga / dreapta</span>
+          <button id="btn-st-next" class="ios-btn ios-btn-primary" type="button">Următoarea →</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MOBILE QUIZ MAP SHEET -->
+  <div id="sheet-backdrop" class="modal-backdrop hidden">
+    <div class="glass-sheet" role="dialog" aria-modal="true" aria-label="Harta întrebărilor">
+      <div class="sheet-handle"></div>
+      <div class="card-head-row" style="margin-bottom: 12px;">
+        <h3 class="card-title">Harta întrebărilor</h3>
+        <button id="btn-close-sheet" class="glass-pill-btn" type="button">Închide</button>
+      </div>
+      <div id="nav-grid-mobile" class="nav-grid"></div>
+      <button id="btn-finish-mobile" class="ios-btn ios-btn-primary ios-btn-full" style="margin-top: 14px;" type="button">
+        Finalizează testul
+      </button>
+    </div>
+  </div>
+
+  <!-- STUDY QUESTION JUMP SHEET -->
+  <div id="study-jump-backdrop" class="modal-backdrop hidden">
+    <div class="glass-sheet" role="dialog" aria-modal="true" aria-label="Alege întrebarea">
+      <div class="sheet-handle"></div>
+      <div class="card-head-row" style="margin-bottom: 12px;">
+        <h3 class="card-title">Sari la întrebare</h3>
+        <button id="btn-close-study-jump" class="glass-pill-btn" type="button">Închide</button>
+      </div>
+      <div id="study-jump-list" class="study-jump-list"></div>
+    </div>
+  </div>
+
+  <!-- ACCOUNT MODAL -->
+  <div id="account-backdrop" class="modal-backdrop hidden">
+    <div class="glass-modal" role="dialog" aria-modal="true" aria-label="Cont utilizator">
+      <div class="modal-head">
+        <h3 class="card-title" id="acc-modal-title">Cont</h3>
+        <button id="btn-close-account" class="icon-glass-btn" type="button" aria-label="Închide">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Guest Auth Form -->
+      <div id="acc-guest-panel">
+        <div class="segmented-control" style="margin-bottom: 14px;">
+          <button id="auth-tab-login" class="seg-btn active" type="button">Logare</button>
+          <button id="auth-tab-register" class="seg-btn" type="button">Creare cont</button>
+        </div>
+
+        <form id="auth-form" class="auth-form">
+          <label class="auth-field">
+            <span>Nume utilizator</span>
+            <input type="text" id="auth-username" class="ios-input" autocomplete="username" placeholder="ex: ionut" required>
+          </label>
+          <label class="auth-field">
+            <span>Parolă</span>
+            <div class="pass-wrap">
+              <input type="password" id="auth-password" class="ios-input" autocomplete="current-password" placeholder="Introdu parola" required>
+              <button type="button" id="btn-toggle-pass" class="pass-eye" aria-label="Arată parola">
+                <svg class="ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+          </label>
+          <div id="auth-error" class="auth-error hidden"></div>
+          <button id="btn-auth-submit" class="ios-btn ios-btn-primary ios-btn-full" type="submit">Intră în cont</button>
+        </form>
+
+        <p class="muted-text-xs" style="margin-top: 12px; text-align: center;">
+          Contul este complet opțional. Fără cont ai acces la toate grilele; cu cont ți se salvează progresul și istoricul run-urilor.
+        </p>
+      </div>
+
+      <!-- Signed-in Profile Panel -->
+      <div id="acc-user-panel" class="hidden">
+        <div class="profile-card">
+          <div class="avatar-lg" id="prof-avatar">I</div>
+          <div>
+            <div class="profile-name" id="prof-username"></div>
+            <div class="muted-text-xs" id="prof-sync-status">Sincronizat în cloud</div>
+          </div>
+        </div>
+        <div id="prof-stats" class="profile-stats"></div>
+        <button id="btn-logout" class="ios-btn ios-btn-danger ios-btn-full" style="margin-top: 14px;" type="button">
+          Deconectare
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="data/subjects.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
