@@ -1997,6 +1997,37 @@ html:not(.dark) .sheet-handle {
 html:not(.dark) .hero-morph-shell {
   border-color: rgba(255, 255, 255, 0.85);
 }
+.hero-morph-shell.hero-morph-shell-modal {
+  background: var(--glass-strong-bg);
+}
+.hero-morph-shell.hero-morph-shell-bare {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+.hero-morph-shell.hero-morph-shell-bare::before {
+  display: none;
+}
+.hero-morph-plate {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--glass-bg);
+  backdrop-filter: var(--blur-glass);
+  -webkit-backdrop-filter: var(--blur-glass);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    inset 0 1px 0 var(--rim-tl),
+    inset 1px 0 0 var(--rim-tl-soft),
+    var(--shadow);
+  pointer-events: none;
+  will-change: opacity;
+}
+html:not(.dark) .hero-morph-plate {
+  border-color: rgba(255, 255, 255, 0.85);
+}
 
 /* Real exam exit: theme-aware Liquid Glass confirmation */
 .exam-exit-backdrop {
