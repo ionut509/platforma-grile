@@ -6,6 +6,7 @@
   const TOKEN_KEY = 'grile_session_token';
   const THEME_KEY = 'grile_theme';
   const OFFLINE_DB_KEY = 'grile_offline_db_v1';
+  const CHAPTER_PROG_KEY = 'grile_chapter_quiz_v1';
   const IS_FILE = window.location.protocol === 'file:';
 
   const appState = {
@@ -18,6 +19,7 @@
     evalMode: 'practice',
     randomCount: 20,
     activeSession: null,
+    chapterSaveTimer: null,
     study: {
       list: [],
       catLabel: '',
@@ -26,6 +28,8 @@
       saveTimer: null
     },
     authTab: 'login',
+    googleEnabled: false,
+    isLocalStatic: IS_FILE,
     quizSwipe: null,
     studySwipe: null
   };
@@ -69,7 +73,99 @@
 
   function getCompletedSet(key) {
     const p = getSubjProgress(key);
-    return new Set([...p.masteredIds, ...p.studiedIds]);
+    return new Set([...p.masteredIds, ...p.wrongIds, ...p.studiedIds]);
+  }
+
+  function getChapterScopeKey() {
+    if (!appState.user) return 'guest';
+    if (appState.user.provider === 'google' && appState.user.email) {
+      return 'g:' + String(appState.user.email).toLowerCase();
+    }
+    return appState.user.username
+      ? ('u:' + String(appState.user.username).toLowerCase())
+      : 'guest';
+  }
+
+  function readChapterStore() {
+    try {
+      const raw = localStorage.getItem(CHAPTER_PROG_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch (_) {}
+    return {};
+  }
+
+  function writeChapterStore(store) {
+    try { localStorage.setItem(CHAPTER_PROG_KEY, JSON.stringify(store)); } catch (_) {}
+  }
+
+  function getChapterAnsweredSet(subjectKey) {
+    const store = readChapterStore();
+    const scope = store[getChapterScopeKey()];
+    const ids = scope && Array.isArray(scope[subjectKey]) ? scope[subjectKey] : [];
+    return new Set(ids);
+  }
+
+  function flushChapterProgress() {
+    if (appState.chapterSaveTimer) {
+      clearTimeout(appState.chapterSaveTimer);
+      appState.chapterSaveTimer = null;
+      syncProgressToServer(appState.subjectKey);
+    }
+  }
+
+  function markChapterQuestionAnswered(subjectKey, qId, isCorrect) {
+    const store = readChapterStore();
+    const scopeKey = getChapterScopeKey();
+    if (!store[scopeKey] || typeof store[scopeKey] !== 'object') store[scopeKey] = {};
+    const curIds = Array.isArray(store[scopeKey][subjectKey]) ? store[scopeKey][subjectKey] : [];
+    if (!curIds.includes(qId)) {
+      curIds.push(qId);
+      store[scopeKey][subjectKey] = curIds;
+      writeChapterStore(store);
+    }
+
+    if (appState.user) {
+      if (!appState.progress[subjectKey]) {
+        appState.progress[subjectKey] = { masteredIds: [], wrongIds: [], studiedIds: [], bestPct: null, sessionsCount: 0 };
+      }
+      const sp = appState.progress[subjectKey];
+      const masteredSet = new Set(Array.isArray(sp.masteredIds) ? sp.masteredIds : []);
+      const wrongSet = new Set(Array.isArray(sp.wrongIds) ? sp.wrongIds : []);
+      if (isCorrect) {
+        masteredSet.add(qId);
+        wrongSet.delete(qId);
+      } else {
+        wrongSet.add(qId);
+        masteredSet.delete(qId);
+      }
+      sp.masteredIds = [...masteredSet];
+      sp.wrongIds = [...wrongSet];
+
+      if (appState.chapterSaveTimer) clearTimeout(appState.chapterSaveTimer);
+      appState.chapterSaveTimer = setTimeout(() => {
+        appState.chapterSaveTimer = null;
+        syncProgressToServer(subjectKey);
+      }, 250);
+    }
+  }
+
+  function resetChapterQuestions(subjectKey, questionIdsOrNull) {
+    const store = readChapterStore();
+    const scopeKey = getChapterScopeKey();
+    const scope = store[scopeKey];
+    if (!scope || !Array.isArray(scope[subjectKey])) return;
+
+    if (questionIdsOrNull === null || questionIdsOrNull === undefined) {
+      delete scope[subjectKey];
+    } else {
+      const toRemove = questionIdsOrNull instanceof Set ? questionIdsOrNull : new Set(questionIdsOrNull);
+      scope[subjectKey] = scope[subjectKey].filter((id) => !toRemove.has(id));
+      if (scope[subjectKey].length === 0) delete scope[subjectKey];
+    }
+    writeChapterStore(store);
   }
 
   function formatSec(s) {
@@ -96,18 +192,100 @@
     return '<svg class="ic-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>';
   }
 
-  // ---------------- THEME ----------------
+  // ---------------- THEME & LIQUID MOTION HELPERS ----------------
+  function prefersReducedMotion() {
+    return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  function triggerPop(el, cls) {
+    if (!el || prefersReducedMotion()) return;
+    const className = cls || 'anim-pop';
+    el.classList.remove(className);
+    void el.offsetWidth;
+    el.classList.add(className);
+    el.addEventListener('animationend', () => el.classList.remove(className), { once: true });
+  }
+
+  function syncSegmentedControl(container, immediate) {
+    if (!container) return;
+    const thumb = container.querySelector('.seg-thumb');
+    const activeBtn = container.querySelector('.seg-btn.active');
+    if (!thumb || !activeBtn || activeBtn.offsetWidth <= 0) return;
+
+    if (immediate || prefersReducedMotion()) {
+      thumb.classList.add('no-anim');
+    }
+    thumb.style.width = activeBtn.offsetWidth + 'px';
+    thumb.style.transform = 'translate3d(' + activeBtn.offsetLeft + 'px, 0, 0)';
+    if (immediate || prefersReducedMotion()) {
+      void thumb.offsetWidth;
+      thumb.classList.remove('no-anim');
+    }
+  }
+
+  function syncAllSegmentedThumbs(immediate) {
+    document.querySelectorAll('.segmented-control').forEach((ctrl) => syncSegmentedControl(ctrl, immediate));
+  }
+
+  function initLiquidLight() {
+    if (prefersReducedMotion()) return;
+    const selector = '.glass-card, .ios-btn, .glass-pill-btn, .icon-glass-btn, .account-pill-btn, .opt-btn, .kpi-tile-interactive, .chapter-row-btn, .chip, .run-card';
+    let pendingTarget = null;
+    let lastEvent = null;
+    let rafId = 0;
+
+    function applyPos(el, e) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      el.style.setProperty('--mx', (e.clientX - rect.left).toFixed(1) + 'px');
+      el.style.setProperty('--my', (e.clientY - rect.top).toFixed(1) + 'px');
+    }
+
+    document.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch') return;
+      const target = e.target && e.target.closest ? e.target.closest(selector) : null;
+      if (!target) return;
+      pendingTarget = target;
+      lastEvent = e;
+      if (!rafId) {
+        rafId = requestAnimationFrame(() => {
+          rafId = 0;
+          if (pendingTarget && lastEvent) applyPos(pendingTarget, lastEvent);
+        });
+      }
+    }, { passive: true });
+
+    let activePressed = null;
+    document.addEventListener('pointerdown', (e) => {
+      const target = e.target && e.target.closest ? e.target.closest(selector) : null;
+      if (!target) return;
+      applyPos(target, e);
+      activePressed = target;
+      target.classList.add('is-pressing');
+    }, { passive: true });
+
+    function clearPressed() {
+      if (activePressed) {
+        activePressed.classList.remove('is-pressing');
+        activePressed = null;
+      }
+    }
+    document.addEventListener('pointerup', clearPressed, { passive: true });
+    document.addEventListener('pointercancel', clearPressed, { passive: true });
+  }
+
   function applyTheme(isDark) {
     document.documentElement.classList.toggle('dark', isDark);
     $('ic-sun').classList.toggle('hidden', !isDark);
     $('ic-moon').classList.toggle('hidden', isDark);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', isDark ? '#000000' : '#f2f2f7');
+    if (meta) meta.setAttribute('content', isDark ? '#000000' : '#eef2f8');
     try { localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light'); } catch (_) {}
   }
 
   function toggleTheme() {
     applyTheme(!document.documentElement.classList.contains('dark'));
+    triggerPop($('btn-theme'), 'anim-spin');
   }
 
   // ---------------- OFFLINE / API LAYER ----------------
@@ -137,6 +315,11 @@
       credentials: 'include',
       body: options?.body ? JSON.stringify(options.body) : undefined
     });
+    const isLocalHost = window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost';
+    if (isLocalHost && res.status === 404 && path.startsWith('/api/')) {
+      appState.isLocalStatic = true;
+      return offlineApi(path, options || {});
+    }
     let data = {};
     try { data = await res.json(); } catch (_) {}
     if (!res.ok) {
@@ -154,9 +337,20 @@
 
     if (path === '/api/auth/me' && method === 'GET') {
       const uKey = db.currentUser;
-      if (!uKey || !db.users[uKey]) return { user: null };
+      if (!uKey || !db.users[uKey]) return { user: null, googleEnabled: false };
       const u = db.users[uKey];
-      return { user: { id: u.id, username: u.display }, progress: u.progress || {}, runs: u.runs || [] };
+      return {
+        user: {
+          id: u.id,
+          username: u.display,
+          provider: u.provider || 'local',
+          email: u.email || null,
+          avatarUrl: u.avatarUrl || null
+        },
+        googleEnabled: false,
+        progress: u.progress || {},
+        runs: u.runs || []
+      };
     }
     if (path === '/api/auth/logout' && method === 'POST') {
       db.currentUser = null;
@@ -170,16 +364,25 @@
         const e = new Error('Completează numele de utilizator și parola.');
         e.status = 400; throw e;
       }
+      if (pass.length < 4) {
+        const e = new Error('Parola trebuie să aibă cel puțin 4 caractere.');
+        e.status = 400; throw e;
+      }
       const key = name.toLowerCase();
       if (db.users[key]) {
         const e = new Error('Acest nume de utilizator este deja folosit.');
         e.status = 409; throw e;
       }
       const id = Object.keys(db.users).length + 1;
-      db.users[key] = { id, display: name, pass, progress: {}, runs: [] };
+      db.users[key] = { id, display: name, pass, provider: 'local', email: null, avatarUrl: null, progress: {}, runs: [] };
       db.currentUser = key;
       writeOfflineDb(db);
-      return { user: { id, username: name }, token: 'offline_' + key, progress: {}, runs: [] };
+      return {
+        user: { id, username: name, provider: 'local', email: null, avatarUrl: null },
+        token: 'offline_' + key,
+        progress: {},
+        runs: []
+      };
     }
     if (path === '/api/auth/login' && method === 'POST') {
       const name = String(body.username || '').trim();
@@ -190,13 +393,52 @@
       }
       const key = name.toLowerCase();
       const u = db.users[key];
-      if (!u || u.pass !== pass) {
+      if (!u) {
+        const e = new Error('Nume de utilizator sau parolă incorectă.');
+        e.status = 401; throw e;
+      }
+      if (u.provider === 'google') {
+        const e = new Error('Acest cont folosește autentificarea cu Google. Apasă «Continuă cu Google».');
+        e.status = 401; throw e;
+      }
+      if (u.pass !== pass) {
         const e = new Error('Nume de utilizator sau parolă incorectă.');
         e.status = 401; throw e;
       }
       db.currentUser = key;
       writeOfflineDb(db);
-      return { user: { id: u.id, username: u.display }, token: 'offline_' + key, progress: u.progress || {}, runs: u.runs || [] };
+      return {
+        user: { id: u.id, username: u.display, provider: 'local', email: null, avatarUrl: null },
+        token: 'offline_' + key,
+        progress: u.progress || {},
+        runs: u.runs || []
+      };
+    }
+    if (path === '/api/auth/google-local' && method === 'POST') {
+      const email = String(body.email || '').trim().toLowerCase();
+      const rawName = String(body.name || '').trim();
+      if (!email || !email.includes('@')) {
+        const e = new Error('Introdu o adresă de email Google validă.');
+        e.status = 400; throw e;
+      }
+      const key = 'google:' + email;
+      let u = db.users[key];
+      if (!u) {
+        const displayName = rawName || email.split('@')[0] || 'Utilizator Google';
+        const id = Object.keys(db.users).length + 1;
+        u = { id, display: displayName, pass: '', provider: 'google', email, avatarUrl: null, progress: {}, runs: [] };
+        db.users[key] = u;
+      } else if (rawName && rawName !== u.display) {
+        u.display = rawName;
+      }
+      db.currentUser = key;
+      writeOfflineDb(db);
+      return {
+        user: { id: u.id, username: u.display, provider: 'google', email: u.email, avatarUrl: null },
+        token: 'offline_' + key,
+        progress: u.progress || {},
+        runs: u.runs || []
+      };
     }
 
     const u = db.currentUser ? db.users[db.currentUser] : null;
@@ -260,10 +502,27 @@
     return {};
   }
 
+  function renderAvatarEl(el, user) {
+    const name = (user && user.username) ? user.username : 'U';
+    const initial = name.charAt(0).toUpperCase();
+    el.textContent = '';
+    if (user && user.avatarUrl) {
+      const img = document.createElement('img');
+      img.src = user.avatarUrl;
+      img.alt = name;
+      img.referrerPolicy = 'no-referrer';
+      img.addEventListener('error', () => { el.textContent = initial; });
+      el.appendChild(img);
+    } else {
+      el.textContent = initial;
+    }
+  }
+
   async function initSession() {
     updateAccountButton();
     try {
       const data = await apiRequest('/api/auth/me');
+      appState.googleEnabled = Boolean(data && data.googleEnabled);
       if (data && data.user) {
         appState.user = data.user;
         appState.progress = data.progress || {};
@@ -279,6 +538,23 @@
     }
     updateAccountButton();
     renderCurrentView();
+
+    const params = new URLSearchParams(window.location.search);
+    const authErr = params.get('auth_error');
+    if (authErr) {
+      params.delete('auth_error');
+      const cleanUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '') + window.location.hash;
+      try { window.history.replaceState(null, '', cleanUrl); } catch (_) {}
+      const msgMap = {
+        google_not_configured: 'Autentificarea cu Google necesită configurarea variabilelor GOOGLE_CLIENT_ID și GOOGLE_CLIENT_SECRET în Netlify.',
+        google_cancelled: 'Autentificarea cu Google a fost anulată.',
+        google_failed: 'Autentificarea cu Google a eșuat. Încearcă din nou.'
+      };
+      openAccountModal('login');
+      const errEl = $('auth-error');
+      errEl.textContent = msgMap[authErr] || 'Autentificarea cu Google a eșuat.';
+      errEl.classList.remove('hidden');
+    }
   }
 
   function updateAccountButton() {
@@ -288,7 +564,7 @@
     $('account-sync-dot').classList.toggle('hidden', !loggedIn);
     if (loggedIn) {
       const name = appState.user.username || 'U';
-      $('account-avatar').textContent = name.charAt(0).toUpperCase();
+      renderAvatarEl($('account-avatar'), appState.user);
       $('account-btn-label').textContent = name;
     } else {
       $('account-btn-label').textContent = 'Cont';
@@ -311,24 +587,46 @@
     }
   }
 
-  function switchView(viewName) {
-    if (appState.view === 'study' && viewName !== 'study') flushStudyProgress();
-    if (appState.view === 'quiz' && viewName !== 'quiz') stopQuizTimer();
+  const VIEW_DEPTH = { hub: 0, subject: 1, chapters: 2, quiz: 2, study: 2, summary: 3 };
 
+  function switchView(viewName, dir) {
+    const prevView = appState.view;
+    if (prevView === 'study' && viewName !== 'study') flushStudyProgress();
+    if (prevView === 'quiz' && viewName !== 'quiz') {
+      stopQuizTimer();
+      flushChapterProgress();
+    }
+
+    const moveDir = dir || ((VIEW_DEPTH[viewName] ?? 0) >= (VIEW_DEPTH[prevView] ?? 0) ? 'fwd' : 'back');
     appState.view = viewName;
-    ['hub', 'subject', 'quiz', 'summary', 'study'].forEach((v) => {
-      $('view-' + v).classList.toggle('hidden', v !== viewName);
+    document.body.classList.toggle('hub-fixed-mode', viewName === 'hub');
+    ['hub', 'subject', 'chapters', 'quiz', 'summary', 'study'].forEach((v) => {
+      const el = $('view-' + v);
+      el.classList.remove('view-enter-fwd', 'view-enter-back');
+      el.classList.toggle('hidden', v !== viewName);
     });
+
+    const activeEl = $('view-' + viewName);
+    if (activeEl && !prefersReducedMotion()) {
+      const animCls = moveDir === 'back' ? 'view-enter-back' : 'view-enter-fwd';
+      activeEl.classList.add(animCls);
+      activeEl.addEventListener('animationend', () => activeEl.classList.remove(animCls), { once: true });
+    }
 
     const isHub = viewName === 'hub';
     $('btn-nav-back').classList.toggle('hidden', isHub);
     $('nav-brand').classList.toggle('hidden', !isHub);
 
     if (viewName === 'subject') $('nav-back-label').textContent = 'Materii';
-    else if (viewName === 'quiz' || viewName === 'summary') $('nav-back-label').textContent = getSubject().shortName;
-    else if (viewName === 'study') $('nav-back-label').textContent = getSubject().shortName;
+    else if (viewName === 'chapters' || viewName === 'quiz' || viewName === 'summary' || viewName === 'study') {
+      $('nav-back-label').textContent = getSubject().shortName;
+    }
 
+    if (isHub && $('hub-scroll-area')) {
+      $('hub-scroll-area').scrollTop = 0;
+    }
     window.scrollTo({ top: 0, behavior: 'instant' });
+    requestAnimationFrame(() => syncAllSegmentedThumbs(true));
   }
 
   function handleBack() {
@@ -337,12 +635,16 @@
       showStudyChapters();
       return;
     }
-    if (appState.view === 'quiz' || appState.view === 'summary' || appState.view === 'study') {
-      openSubject(appState.subjectKey);
+    if (appState.view === 'quiz' && appState.activeSession && appState.activeSession.runMode === 'ordered') {
+      openChaptersMenu('back');
+      return;
+    }
+    if (appState.view === 'chapters' || appState.view === 'quiz' || appState.view === 'summary' || appState.view === 'study') {
+      openSubject(appState.subjectKey, 'back');
       return;
     }
     if (appState.view === 'subject') {
-      switchView('hub');
+      switchView('hub', 'back');
       renderHub();
     }
   }
@@ -350,6 +652,7 @@
   function renderCurrentView() {
     if (appState.view === 'hub') renderHub();
     else if (appState.view === 'subject') renderSubjectMenu();
+    else if (appState.view === 'chapters') renderChaptersMenu();
     else if (appState.view === 'study') {
       if ($('study-deck-panel').classList.contains('hidden')) renderStudyChapters();
       else renderStudyCard();
@@ -365,7 +668,7 @@
     const stack = $('hub-subjects');
     stack.innerHTML = '';
 
-    for (const s of SUBJECTS) {
+    SUBJECTS.forEach((s, idx) => {
       const total = s.questions.length;
       const cats = new Set(s.questions.map((q) => q.category)).size;
       let progressHtml = '';
@@ -390,7 +693,8 @@
 
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'glass-card subject-rect-card';
+      btn.className = 'glass-card subject-rect-card stagger-in';
+      btn.style.setProperty('--stagger-i', String(idx));
       btn.innerHTML =
         '<div class="subj-card-top">' +
           '<div class="subj-card-left">' +
@@ -410,14 +714,18 @@
         '</div>' +
         progressHtml;
 
+      btn.addEventListener('animationend', () => {
+        btn.classList.remove('stagger-in');
+        btn.setAttribute('data-scroll-fx', '1');
+      }, { once: true });
       btn.addEventListener('click', () => openSubject(s.key));
       stack.appendChild(btn);
-    }
+    });
 
     const bottom = $('hub-bottom');
     if (!loggedIn) {
       bottom.innerHTML =
-        '<div class="glass-card guest-cta-card">' +
+        '<div class="glass-card guest-cta-card hub-bottom-card stagger-in" style="--stagger-i:' + SUBJECTS.length + '">' +
           '<div>' +
             '<div class="card-title">Progres &amp; Istoric Run-uri (Opțional)</div>' +
             '<div class="muted-text-sm">Poți rezolva orice test și fără cont. Creează un cont simplu cu nume și parolă pentru a-ți salva progresul între telefon și PC.</div>' +
@@ -429,13 +737,13 @@
       const recent = appState.runs.slice(0, 3);
       if (recent.length === 0) {
         bottom.innerHTML =
-          '<div class="glass-card">' +
+          '<div class="glass-card hub-bottom-card stagger-in" style="--stagger-i:' + SUBJECTS.length + '">' +
             '<div class="card-title">Istoric sesiuni</div>' +
             '<p class="muted-text-sm" style="margin-top:4px;">Nu ai încă niciun test finalizat pe acest cont. Alege o materie și pornește primul test!</p>' +
           '</div>';
       } else {
         bottom.innerHTML =
-          '<div class="glass-card">' +
+          '<div class="glass-card hub-bottom-card stagger-in" style="--stagger-i:' + SUBJECTS.length + '">' +
             '<div class="card-head-row" style="margin-bottom:10px;"><h3 class="card-title">Ultimele sesiuni</h3><span class="pill-tag">' + appState.runs.length + ' total</span></div>' +
             '<div class="runs-list">' +
               recent.map((r) => {
@@ -454,14 +762,55 @@
         });
       }
     }
+    const bottomCard = bottom.querySelector('.hub-bottom-card');
+    if (bottomCard) {
+      bottomCard.addEventListener('animationend', () => {
+        bottomCard.classList.remove('stagger-in');
+        bottomCard.setAttribute('data-scroll-fx', '1');
+      }, { once: true });
+    }
+    updateHubScrollMotion();
+  }
+
+  let hubScrollRaf = 0;
+  function updateHubScrollMotion() {
+    const scroller = $('hub-scroll-area');
+    if (!scroller || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const viewRect = scroller.getBoundingClientRect();
+    if (viewRect.height <= 0) return;
+
+    scroller.querySelectorAll('.subject-rect-card, .hub-bottom-card').forEach((card) => {
+      const r = card.getBoundingClientRect();
+      const topDist = r.bottom - viewRect.top;
+      const botDist = viewRect.bottom - r.top;
+      let vis = 1;
+      if (topDist < 56) vis = Math.max(0, Math.min(1, topDist / 56));
+      else if (botDist < 56) vis = Math.max(0, Math.min(1, botDist / 56));
+      const scale = (0.965 + 0.035 * vis).toFixed(4);
+      const opacity = (0.70 + 0.30 * vis).toFixed(3);
+      card.style.setProperty('--scroll-scale', scale);
+      card.style.setProperty('--scroll-opacity', opacity);
+    });
+  }
+
+  function bindHubScrollMotion() {
+    const scroller = $('hub-scroll-area');
+    if (!scroller) return;
+    scroller.addEventListener('scroll', () => {
+      if (hubScrollRaf) return;
+      hubScrollRaf = requestAnimationFrame(() => {
+        hubScrollRaf = 0;
+        updateHubScrollMotion();
+      });
+    }, { passive: true });
   }
 
   // ---------------- SUBJECT MENU ----------------
-  function openSubject(key) {
+  function openSubject(key, dir) {
     appState.subjectKey = key;
     const s = getSubject(key);
     appState.randomCount = s.counts[0];
-    switchView('subject');
+    switchView('subject', dir);
     renderSubjectMenu();
   }
 
@@ -484,15 +833,18 @@
       const completedCount = getCompletedSet(s.key).size;
       progArea.innerHTML =
         '<div class="kpi-grid">' +
-          '<div class="kpi-tile"><div class="kpi-val">' + completedCount + ' / ' + total + '</div><div class="kpi-lbl">Parcurse</div></div>' +
-          '<div class="kpi-tile"><div class="kpi-val">' + sp.masteredIds.length + '</div><div class="kpi-lbl">Stăpânite</div></div>' +
-          '<div class="kpi-tile"><div class="kpi-val">' + sp.wrongIds.length + '</div><div class="kpi-lbl">Greșeli active</div></div>' +
-          '<div class="kpi-tile"><div class="kpi-val">' + (sp.bestPct !== null ? sp.bestPct + '%' : '—') + '</div><div class="kpi-lbl">Cel mai bun scor</div></div>' +
+          '<button type="button" class="kpi-tile kpi-tile-interactive" data-kpi="completed"><div class="kpi-val">' + completedCount + ' / ' + total + '</div><div class="kpi-lbl">Parcurse</div></button>' +
+          '<button type="button" class="kpi-tile kpi-tile-interactive" data-kpi="mastered"><div class="kpi-val">' + sp.masteredIds.length + '</div><div class="kpi-lbl">Stăpânite</div></button>' +
+          '<button type="button" class="kpi-tile kpi-tile-interactive" data-kpi="wrong"><div class="kpi-val">' + sp.wrongIds.length + '</div><div class="kpi-lbl">Greșeli active</div></button>' +
+          '<button type="button" class="kpi-tile kpi-tile-interactive" data-kpi="best"><div class="kpi-val">' + (sp.bestPct !== null ? sp.bestPct + '%' : '—') + '</div><div class="kpi-lbl">Cel mai bun scor</div></button>' +
         '</div>' +
         '<div class="prog-actions-row">' +
           '<span class="muted-text-xs">' + sp.sessionsCount + ' teste finalizate</span>' +
           '<button type="button" class="ios-btn ios-btn-ghost ios-btn-sm" id="btn-reset-subj">Resetează progres</button>' +
         '</div>';
+      progArea.querySelectorAll('[data-kpi]').forEach((tile) => {
+        tile.addEventListener('click', () => openKpiModal(tile.getAttribute('data-kpi')));
+      });
       $('btn-reset-subj').addEventListener('click', resetSubjectProgress);
 
       if (sp.wrongIds.length > 0) {
@@ -553,15 +905,16 @@
     }
     const chipsEl = $('random-count-chips');
     chipsEl.innerHTML = '';
-    s.counts.forEach((cnt, idx) => {
+    s.counts.forEach((cnt) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'chip' + (cnt === appState.randomCount ? ' active' : '');
-      b.textContent = idx === 0 ? (cnt + ' (Examen)') : (cnt === total ? ('Toate (' + cnt + ')') : (cnt + ' grile'));
+      b.textContent = cnt === total ? ('Toate (' + cnt + ')') : (cnt + ' grile');
       b.addEventListener('click', () => {
         appState.randomCount = cnt;
         chipsEl.querySelectorAll('.chip').forEach((c) => c.classList.remove('active'));
         b.classList.add('active');
+        triggerPop(b, 'anim-pop');
         syncModeUI();
       });
       chipsEl.appendChild(b);
@@ -569,7 +922,7 @@
 
     syncModeUI();
 
-    // Study CTA subtitle
+    // Study & Swipe CTA subtitle
     if (loggedIn) {
       const studiedSet = new Set(getSubjProgress(s.key).studiedIds);
       $('study-cta-sub').textContent = 'Parcurse în studiu: ' + studiedSet.size + ' / ' + total + ' · Cu explicații & swipe';
@@ -577,56 +930,114 @@
       $('study-cta-sub').textContent = 'Pe capitole, răspuns corect și explicație completă';
     }
 
-    // Ordered Chapters List
-    renderOrderedChapters(s, loggedIn);
+    // Quiz pe capitole CTA subtitle
+    const chapAnswered = getChapterAnsweredSet(s.key).size;
+    const catCount = new Set(s.questions.map((q) => q.category)).size;
+    $('chapters-cta-sub').textContent = chapAnswered > 0
+      ? ('Parcurse: ' + chapAnswered + ' / ' + total + ' grile · ' + catCount + ' capitole')
+      : (catCount + ' capitole · ' + total + ' grile · Salvare automată');
   }
 
   function syncModeUI() {
     const isExam = appState.evalMode === 'exam';
     $('seg-practice').classList.toggle('active', !isExam);
     $('seg-exam').classList.toggle('active', isExam);
+    syncSegmentedControl($('seg-practice').closest('.segmented-control'), false);
 
+    const collapseEl = $('sim-settings-collapse');
+    if (collapseEl) {
+      collapseEl.classList.toggle('is-collapsed', isExam);
+      collapseEl.setAttribute('aria-hidden', isExam ? 'true' : 'false');
+    }
+
+    const s = getSubject();
+    const examCount = Math.min(20, s ? s.questions.length : 20);
     const n = appState.randomCount;
     const timerRow = $('row-timer-toggle');
     const timerChk = $('chk-use-timer');
+    const startBtn = $('btn-start-random');
+
+    startBtn.classList.toggle('ios-btn-exam-red', isExam);
+    startBtn.classList.toggle('ios-btn-primary', !isExam);
 
     if (isExam) {
-      $('mode-helper-txt').textContent = 'Fără feedback instant · Nota finală la sfârșit · Auto-predare la 00:00.';
-      timerChk.checked = true;
-      timerChk.disabled = true;
-      timerRow.classList.add('locked');
-      $('timer-sub-note').textContent = 'Scade de la ' + n + ':00 (1 min / grilă) — auto-predare la expirare';
-      $('btn-start-random').textContent = 'Începe Examenul (' + n + ' min)';
+      $('mode-helper-txt').textContent = examCount + ' grile random · variante amestecate · ' + examCount + ' min cu auto-predare la 00:00.';
+      startBtn.textContent = 'Începe Examenul (' + examCount + ' min)';
     } else {
       $('mode-helper-txt').textContent = 'Verificare instant și explicație după fiecare răspuns.';
       timerChk.disabled = false;
       timerRow.classList.remove('locked');
       $('timer-sub-note').textContent = 'Începe de la 00:00 și măsoară cât a durat';
-      $('btn-start-random').textContent = 'Pornește Practica (' + n + ' grile)';
+      startBtn.textContent = 'Pornește Practica (' + n + ' grile)';
     }
   }
 
-  function renderOrderedChapters(s, loggedIn) {
-    const listEl = $('subj-chapters-list');
-    listEl.innerHTML = '';
-    const completedSet = loggedIn ? getCompletedSet(s.key) : null;
+  function openChaptersMenu(dir) {
+    switchView('chapters', dir);
+    renderChaptersMenu();
+  }
 
-    const counts = {};
-    const doneByCat = {};
+  function renderChaptersMenu() {
+    const s = getSubject();
+    const answeredSet = getChapterAnsweredSet(s.key);
+    $('chapters-subj-title').textContent = 'Quiz pe capitole — ' + s.shortName;
+    $('btn-reset-all-chapters').classList.toggle('hidden', answeredSet.size === 0);
+
+    const listEl = $('chapters-menu-list');
+    listEl.innerHTML = '';
+
+    const byCat = {};
     for (const q of s.questions) {
-      counts[q.category] = (counts[q.category] || 0) + 1;
-      if (completedSet && completedSet.has(q.id)) {
-        doneByCat[q.category] = (doneByCat[q.category] || 0) + 1;
-      }
+      if (!byCat[q.category]) byCat[q.category] = [];
+      byCat[q.category].push(q);
     }
 
-    const cats = s.categoryOrder.filter((c) => counts[c]).concat(Object.keys(counts).filter((c) => !s.categoryOrder.includes(c)));
-    const allTotal = s.questions.length;
-    const allDone = completedSet ? completedSet.size : 0;
-
-    listEl.appendChild(buildChapterBtn('Toate capitolele (ordine fixă)', allTotal, allDone, loggedIn, s.accent, () => startCategory('ALL')));
+    const cats = s.categoryOrder.filter((c) => byCat[c]).concat(Object.keys(byCat).filter((c) => !s.categoryOrder.includes(c)));
     for (const cat of cats) {
-      listEl.appendChild(buildChapterBtn(cat, counts[cat], doneByCat[cat] || 0, loggedIn, s.accent, () => startCategory(cat)));
+      const catQuestions = byCat[cat];
+      const total = catQuestions.length;
+      const done = catQuestions.filter((q) => answeredSet.has(q.id)).length;
+      const remaining = total - done;
+      const pct = total ? Math.round((done / total) * 100) : 0;
+
+      const row = document.createElement('div');
+      row.className = 'chapter-row-btn';
+      row.setAttribute('role', 'button');
+      row.setAttribute('tabindex', '0');
+
+      const badgeCls = done >= total ? 'pill-tag done-pill' : 'pill-tag';
+      const badgeTxt = done >= total
+        ? ('Completat ✓ (' + total + '/' + total + ')')
+        : (done > 0 ? (done + ' / ' + total + ' · ' + remaining + ' rămase') : (total + ' grile'));
+
+      row.innerHTML =
+        '<div class="chapter-row-top">' +
+          '<span>' + escapeHtml(cat) + '</span>' +
+          '<div class="chapter-row-actions">' +
+            '<span class="' + badgeCls + '">' + escapeHtml(badgeTxt) + '</span>' +
+            (done > 0 ? '<button type="button" class="chapter-reset-btn" aria-label="Resetează capitolul">Resetează</button>' : '') +
+          '</div>' +
+        '</div>' +
+        '<div class="ios-progress-track"><div class="ios-progress-fill" style="width:' + pct + '%; background:' + s.accent + '"></div></div>';
+
+      const resetBtn = row.querySelector('.chapter-reset-btn');
+      if (resetBtn) {
+        resetBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          resetChapterQuestions(s.key, catQuestions.map((q) => q.id));
+          renderChaptersMenu();
+        });
+      }
+
+      row.addEventListener('click', () => startCategory(cat));
+      row.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          startCategory(cat);
+        }
+      });
+
+      listEl.appendChild(row);
     }
   }
 
@@ -655,16 +1066,30 @@
 
   function startRandom() {
     const s = getSubject();
+    if (appState.evalMode === 'exam') {
+      const count = Math.min(20, s.questions.length);
+      const list = shuffleArr(s.questions).slice(0, count);
+      startSession(list, 'Examen Real (' + list.length + ')', true, 'exam', true, 'exam');
+      return;
+    }
     const shufOpts = $('chk-shuffle-opts').checked;
-    const withTimer = appState.evalMode === 'exam' ? true : $('chk-use-timer').checked;
+    const withTimer = $('chk-use-timer').checked;
     const list = shuffleArr(s.questions).slice(0, appState.randomCount);
-    startSession(list, 'Mod Random (' + list.length + ')', shufOpts, appState.evalMode, withTimer);
+    startSession(list, 'Mod Practică (' + list.length + ')', shufOpts, 'practice', withTimer, 'practice');
   }
 
   function startCategory(cat) {
     const s = getSubject();
-    const list = cat === 'ALL' ? [...s.questions] : s.questions.filter((q) => q.category === cat);
-    startSession(list, cat === 'ALL' ? 'Toate capitolele' : cat, false, 'practice', true, 'ordered');
+    const catQuestions = s.questions.filter((q) => q.category === cat);
+    if (catQuestions.length === 0) return;
+
+    const answeredSet = getChapterAnsweredSet(s.key);
+    let remaining = catQuestions.filter((q) => !answeredSet.has(q.id));
+    if (remaining.length === 0) {
+      resetChapterQuestions(s.key, catQuestions.map((q) => q.id));
+      remaining = [...catQuestions];
+    }
+    startSession(remaining, cat, false, 'practice', true, 'ordered');
   }
 
   function startSavedWrong() {
@@ -745,7 +1170,7 @@
     renderQuiz();
   }
 
-  function renderQuiz() {
+  function renderQuiz(meta) {
     const ses = appState.activeSession;
     if (!ses) return;
     const item = ses.items[ses.idx];
@@ -762,9 +1187,9 @@
 
     $('q-cat').textContent = q.category;
     $('q-src').textContent = '#' + q.id + ' · ' + q.source;
-    $('q-progress').textContent = (ses.idx + 1) + ' / ' + total;
-    $('nav-ans-desktop').textContent = ans + '/' + total;
-    $('nav-ans-mobile').textContent = ans + '/' + total;
+    $('q-progress').textContent = ans + ' / ' + total;
+    $('nav-ans-desktop').textContent = (ses.idx + 1) + '/' + total;
+    $('nav-ans-mobile').textContent = (ses.idx + 1) + '/' + total;
     $('quiz-prog-fill').style.width = ((ans / total) * 100) + '%';
 
     const okEl = $('q-ok');
@@ -777,6 +1202,9 @@
       badEl.classList.remove('hidden');
       okEl.textContent = '✓ ' + ok;
       badEl.textContent = '✗ ' + bad;
+      if (meta && typeof meta.justPicked === 'number') {
+        triggerPop(meta.justPicked === item.correctIdx ? okEl : badEl, 'anim-pop');
+      }
     }
 
     $('q-text').textContent = q.enunt;
@@ -804,17 +1232,27 @@
       } else if (ses.mode === 'exam' && i === item.selectedIdx) {
         btn.classList.add('selected');
       }
+      if (meta && meta.justPicked === i && !prefersReducedMotion()) {
+        if (ses.mode === 'exam') btn.classList.add('anim-just-selected');
+        else if (i === item.correctIdx) btn.classList.add('anim-just-ok');
+        else btn.classList.add('anim-just-wrong');
+      }
       btn.innerHTML = '<span class="opt-letter">' + (LETTERS[i] || (i + 1)) + '</span><span>' + escapeHtml(opt.text) + '</span>';
       btn.addEventListener('click', () => pickOption(i));
       optsEl.appendChild(btn);
     });
 
     const expEl = $('q-exp');
+    expEl.classList.remove('anim-exp-enter');
     if (ses.mode === 'practice' && item.selectedIdx !== null) {
       expEl.innerHTML = q.explanation
         ? '<strong>Explicație:</strong> ' + escapeHtml(q.explanation)
         : '<strong>Răspuns corect:</strong> ' + LETTERS[item.correctIdx];
       expEl.classList.remove('hidden');
+      if (meta && typeof meta.justPicked === 'number' && !prefersReducedMotion()) {
+        void expEl.offsetWidth;
+        expEl.classList.add('anim-exp-enter');
+      }
     } else {
       expEl.classList.add('hidden');
     }
@@ -822,6 +1260,7 @@
     $('btn-q-prev').disabled = ses.idx === 0;
     const flagBtn = $('btn-q-flag');
     flagBtn.classList.toggle('flagged', item.flagged);
+    if (meta && meta.justFlagged) triggerPop(flagBtn, 'anim-pop');
     $('flag-txt').textContent = item.flagged ? 'Marcată' : 'Revizuire';
     $('btn-q-next').textContent = (ses.idx + 1 < total) ? 'Următoarea →' : 'Finalizează →';
 
@@ -859,14 +1298,17 @@
     const item = ses.items[ses.idx];
     if (ses.mode === 'practice' && item.selectedIdx !== null) return;
     item.selectedIdx = sel;
-    renderQuiz();
+    if (ses.runMode === 'ordered') {
+      markChapterQuestionAnswered(ses.subjectKey, item.q.id, sel === item.correctIdx);
+    }
+    renderQuiz({ justPicked: sel });
   }
 
   function toggleFlag() {
     const ses = appState.activeSession;
     if (!ses) return;
     ses.items[ses.idx].flagged = !ses.items[ses.idx].flagged;
-    renderQuiz();
+    renderQuiz({ justFlagged: true });
   }
 
   function goQuizDelta(delta) {
@@ -1021,6 +1463,7 @@
   function renderReview(filter) {
     $('rev-filter-wrong').classList.toggle('active', filter === 'wrong');
     $('rev-filter-all').classList.toggle('active', filter === 'all');
+    syncSegmentedControl($('rev-filter-wrong').closest('.segmented-control'), false);
 
     const ses = appState.activeSession;
     const items = ses.items.filter((it) => filter === 'all' || it.selectedIdx !== it.correctIdx);
@@ -1221,6 +1664,7 @@
   async function resetSubjectProgress() {
     if (!appState.user) return;
     const key = appState.subjectKey;
+    resetChapterQuestions(key, null);
     try {
       const res = await apiRequest('/api/progress?subject=' + encodeURIComponent(key), { method: 'DELETE' });
       appState.progress = res.progress || {};
@@ -1231,94 +1675,194 @@
 
   // ---------------- FLUID SWIPE GESTURE ENGINE ----------------
   function attachSwipeDeck(stageEl, cardEl, canMoveFn, onMoveFn) {
-    let startX = 0, startY = 0, dx = 0, tracking = false, axis = null, animating = false;
+    const glowEl = stageEl.querySelector('.swipe-edge-glow');
+    let startX = 0, startY = 0, lastX = 0, lastT = 0, vx = 0, dx = 0;
+    let tracking = false, axis = null, animating = false, activePointerId = null, suppressClick = false;
+
+    function setGlow(leftAmt, rightAmt) {
+      if (!glowEl) return;
+      glowEl.style.setProperty('--swipe-glow-l', String(Math.max(0, Math.min(1, leftAmt))));
+      glowEl.style.setProperty('--swipe-glow-r', String(Math.max(0, Math.min(1, rightAmt))));
+    }
 
     function resetCardStyle() {
       cardEl.style.transition = '';
       cardEl.style.transform = '';
       cardEl.style.opacity = '';
+      setGlow(0, 0);
     }
 
     function animateStep(dir, swapCallback) {
       if (animating) { swapCallback(); return; }
+      if (prefersReducedMotion()) { swapCallback(); resetCardStyle(); return; }
       animating = true;
-      cardEl.style.transition = 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease';
-      cardEl.style.transform = 'translate3d(' + (-dir * 42) + 'px, 0, 0)';
+      setGlow(0, 0);
+
+      cardEl.style.transition = 'transform 165ms cubic-bezier(0.32, 0.72, 0, 1), opacity 145ms ease';
+      cardEl.style.transform = 'translate3d(' + (-dir * 86) + 'px, 0, 0) rotate(' + (-dir * 1.6) + 'deg) scale(0.955)';
       cardEl.style.opacity = '0';
 
       setTimeout(() => {
         swapCallback();
         cardEl.style.transition = 'none';
-        cardEl.style.transform = 'translate3d(' + (dir * 42) + 'px, 0, 0)';
+        cardEl.style.transform = 'translate3d(' + (dir * 72) + 'px, 0, 0) rotate(' + (dir * 1.2) + 'deg) scale(0.965)';
         cardEl.style.opacity = '0';
         void cardEl.offsetWidth;
-        cardEl.style.transition = 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease';
-        cardEl.style.transform = 'translate3d(0, 0, 0)';
+        cardEl.style.transition = 'transform 360ms cubic-bezier(0.22, 1.14, 0.36, 1), opacity 240ms ease';
+        cardEl.style.transform = 'translate3d(0, 0, 0) rotate(0deg) scale(1)';
         cardEl.style.opacity = '1';
         setTimeout(() => {
           resetCardStyle();
           animating = false;
-        }, 250);
+        }, 380);
       }, 155);
     }
 
-    stageEl.addEventListener('touchstart', (e) => {
-      if (animating || e.touches.length !== 1) return;
-      const codeTarget = e.target.closest('.code-box');
+    stageEl.addEventListener('click', (e) => {
+      if (suppressClick) {
+        e.preventDefault();
+        e.stopPropagation();
+        suppressClick = false;
+      }
+    }, true);
+
+    stageEl.addEventListener('pointerdown', (e) => {
+      if (animating || tracking) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const codeTarget = e.target && e.target.closest ? e.target.closest('.code-box') : null;
       if (codeTarget && codeTarget.scrollWidth > codeTarget.clientWidth) return;
-      startX = e.touches[0].clientX;
-      startY = e.touches[0].clientY;
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+
+      activePointerId = e.pointerId;
+      startX = e.clientX;
+      startY = e.clientY;
+      lastX = startX;
+      lastT = performance.now();
+      vx = 0;
       dx = 0;
       axis = null;
+      suppressClick = false;
       tracking = true;
-      cardEl.style.transition = 'none';
     }, { passive: true });
 
-    stageEl.addEventListener('touchmove', (e) => {
-      if (!tracking || e.touches.length !== 1) return;
-      const curX = e.touches[0].clientX - startX;
-      const curY = e.touches[0].clientY - startY;
+    stageEl.addEventListener('pointermove', (e) => {
+      if (!tracking || e.pointerId !== activePointerId) return;
+      const curX = e.clientX - startX;
+      const curY = e.clientY - startY;
 
       if (!axis) {
-        if (Math.abs(curX) < 10 && Math.abs(curY) < 10) return;
+        if (Math.abs(curX) < 8 && Math.abs(curY) < 8) return;
         axis = Math.abs(curX) > Math.abs(curY) * 1.15 ? 'x' : 'y';
+        if (axis !== 'x') {
+          tracking = false;
+          activePointerId = null;
+          resetCardStyle();
+          return;
+        }
+        suppressClick = true;
+        cardEl.style.transition = 'none';
+        try { stageEl.setPointerCapture(e.pointerId); } catch (_) {}
       }
-      if (axis !== 'x') { tracking = false; resetCardStyle(); return; }
 
-      e.preventDefault();
+      if (e.cancelable) e.preventDefault();
+
+      const now = performance.now();
+      const dt = Math.max(1, now - lastT);
+      const instVx = (e.clientX - lastX) / dt;
+      vx = vx * 0.45 + instVx * 0.55;
+      lastX = e.clientX;
+      lastT = now;
+
       const dir = curX < 0 ? 1 : -1;
       const allowed = canMoveFn(dir);
-      dx = allowed ? curX : curX * 0.25;
-      const opacity = Math.max(0.55, 1 - Math.abs(dx) / 360);
-      cardEl.style.transform = 'translate3d(' + dx + 'px, 0, 0)';
-      cardEl.style.opacity = String(opacity);
+      if (allowed) {
+        dx = curX;
+      } else {
+        dx = Math.sign(curX) * (1 - 1 / (1 + Math.abs(curX) / 95)) * 56;
+      }
+
+      const rot = Math.max(-3, Math.min(3, dx * 0.016));
+      const scale = 1 - Math.min(0.032, Math.abs(dx) / 1400);
+      const opacity = Math.max(0.62, 1 - Math.abs(dx) / 420);
+      cardEl.style.transform = 'translate3d(' + dx.toFixed(1) + 'px, 0, 0) rotate(' + rot.toFixed(2) + 'deg) scale(' + scale.toFixed(4) + ')';
+      cardEl.style.opacity = opacity.toFixed(3);
+
+      const intensity = allowed ? Math.min(1, Math.abs(dx) / 140) : Math.min(0.45, Math.abs(dx) / 80);
+      setGlow(dx > 0 ? intensity : 0, dx < 0 ? intensity : 0);
     }, { passive: false });
 
-    function finishTouch() {
-      if (!tracking) return;
+    function finishPointer(e) {
+      if (!tracking || (e && e.pointerId !== activePointerId)) return;
       tracking = false;
+      try {
+        if (activePointerId !== null && stageEl.hasPointerCapture && stageEl.hasPointerCapture(activePointerId)) {
+          stageEl.releasePointerCapture(activePointerId);
+        }
+      } catch (_) {}
+      activePointerId = null;
+
+      const stageW = stageEl.clientWidth || 360;
+      const threshold = Math.min(72, stageW * 0.18);
       const dir = dx < 0 ? 1 : -1;
-      if (axis === 'x' && Math.abs(dx) > 58 && canMoveFn(dir)) {
+      const flick = Math.abs(vx) > 0.42 && Math.abs(dx) > 22 && ((dir > 0 && vx < 0) || (dir < 0 && vx > 0));
+
+      if (axis === 'x' && (Math.abs(dx) > threshold || flick) && canMoveFn(dir)) {
         animateStep(dir, () => onMoveFn(dir));
-      } else {
-        cardEl.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease';
-        cardEl.style.transform = 'translate3d(0, 0, 0)';
+      } else if (axis === 'x') {
+        setGlow(0, 0);
+        cardEl.style.transition = 'transform 340ms cubic-bezier(0.28, 1.18, 0.34, 1), opacity 220ms ease';
+        cardEl.style.transform = 'translate3d(0, 0, 0) rotate(0deg) scale(1)';
         cardEl.style.opacity = '1';
-        setTimeout(resetCardStyle, 230);
+        setTimeout(resetCardStyle, 350);
+      }
+
+      if (suppressClick) {
+        setTimeout(() => { suppressClick = false; }, 60);
       }
       dx = 0;
+      vx = 0;
       axis = null;
     }
 
-    stageEl.addEventListener('touchend', finishTouch, { passive: true });
-    stageEl.addEventListener('touchcancel', finishTouch, { passive: true });
+    stageEl.addEventListener('pointerup', finishPointer, { passive: true });
+    stageEl.addEventListener('pointercancel', finishPointer, { passive: true });
 
     return { animateStep };
   }
 
   // ---------------- SHEETS & MODALS ----------------
-  function openMapSheet() { $('sheet-backdrop').classList.remove('hidden'); }
-  function closeMapSheet() { $('sheet-backdrop').classList.add('hidden'); }
+  const backdropTimers = new WeakMap();
+
+  function openBackdrop(el) {
+    if (!el) return;
+    const prevTimer = backdropTimers.get(el);
+    if (prevTimer) { clearTimeout(prevTimer); backdropTimers.delete(el); }
+    el.classList.remove('hidden', 'is-closing');
+    void el.offsetWidth;
+    el.classList.add('is-open');
+  }
+
+  function closeBackdrop(el, instant) {
+    if (!el || el.classList.contains('hidden')) return;
+    const prevTimer = backdropTimers.get(el);
+    if (prevTimer) { clearTimeout(prevTimer); backdropTimers.delete(el); }
+    if (instant || prefersReducedMotion()) {
+      el.classList.add('hidden');
+      el.classList.remove('is-open', 'is-closing');
+      return;
+    }
+    el.classList.remove('is-open');
+    el.classList.add('is-closing');
+    const t = setTimeout(() => {
+      el.classList.add('hidden');
+      el.classList.remove('is-closing');
+      backdropTimers.delete(el);
+    }, 190);
+    backdropTimers.set(el, t);
+  }
+
+  function openMapSheet() { openBackdrop($('sheet-backdrop')); }
+  function closeMapSheet(instant) { closeBackdrop($('sheet-backdrop'), instant); }
 
   function openStudyJumpSheet() {
     const st = appState.study;
@@ -1332,16 +1876,155 @@
     listEl.querySelectorAll('[data-jidx]').forEach((btn) => {
       btn.addEventListener('click', () => {
         st.idx = Number(btn.getAttribute('data-jidx'));
-        $('study-jump-backdrop').classList.add('hidden');
+        closeBackdrop($('study-jump-backdrop'));
         renderStudyCard();
       });
     });
-    $('study-jump-backdrop').classList.remove('hidden');
+    openBackdrop($('study-jump-backdrop'));
+  }
+
+  function renderKpiQuestionCards(questions, statusFn) {
+    return questions.map((q) => {
+      const status = statusFn(q);
+      const corLetter = LETTERS[q.correct] || String(q.correct + 1);
+      const corText = q.options[q.correct] || '';
+      return '<div class="kpi-item-card">' +
+        '<div class="kpi-item-top">' +
+          '<div class="kpi-item-badges">' +
+            '<span class="pill-tag">#' + q.id + '</span>' +
+            '<span class="pill-tag">' + escapeHtml(q.category) + '</span>' +
+          '</div>' +
+          '<span class="pill-tag ' + status.cls + '">' + escapeHtml(status.label) + '</span>' +
+        '</div>' +
+        '<div class="kpi-item-q">' + escapeHtml(q.enunt) + '</div>' +
+        (q.code ? '<pre class="code-box">' + escapeHtml(q.code) + '</pre>' : '') +
+        '<div class="kpi-item-ans">Răspuns corect: ' + corLetter + '. ' + escapeHtml(corText) + '</div>' +
+        (q.explanation ? '<div class="exp-box" style="margin-top:8px;"><strong>Explicație:</strong> ' + escapeHtml(q.explanation) + '</div>' : '') +
+      '</div>';
+    }).join('');
+  }
+
+  function renderKpiEmpty(title, desc) {
+    return '<div class="kpi-empty-state">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9 12h6"/></svg>' +
+      '<div style="font-weight:700; color:var(--text); margin-bottom:4px;">' + escapeHtml(title) + '</div>' +
+      '<div class="muted-text-sm">' + escapeHtml(desc) + '</div>' +
+    '</div>';
+  }
+
+  function openKpiModal(type) {
+    const s = getSubject();
+    const sp = getSubjProgress(s.key);
+    const masteredSet = new Set(sp.masteredIds);
+    const wrongSet = new Set(sp.wrongIds);
+    const studiedSet = new Set(sp.studiedIds);
+    const bodyEl = $('kpi-modal-body');
+    const footerEl = $('kpi-modal-footer');
+    footerEl.innerHTML = '';
+    footerEl.classList.add('hidden');
+    bodyEl.scrollTop = 0;
+
+    if (type === 'completed') {
+      const doneSet = getCompletedSet(s.key);
+      const list = s.questions.filter((q) => doneSet.has(q.id));
+      $('kpi-modal-title').textContent = 'Grile parcurse (' + list.length + ' / ' + s.questions.length + ')';
+      $('kpi-modal-sub').textContent = s.name + ' · Întrebări stăpânite sau parcurse în Mod Studiu';
+      bodyEl.innerHTML = list.length > 0
+        ? renderKpiQuestionCards(list, (q) => {
+            if (wrongSet.has(q.id)) return { label: 'Greșeală activă', cls: 'kpi-status-bad' };
+            if (masteredSet.has(q.id)) return { label: 'Stăpânită ✓', cls: 'kpi-status-ok' };
+            if (studiedSet.has(q.id)) return { label: 'Studiată', cls: 'kpi-status-info' };
+            return { label: 'Parcursă', cls: 'kpi-status-info' };
+          })
+        : renderKpiEmpty('Nicio grilă parcursă încă', 'Rezolvă un test sau răsfoiește capitolele în Mod Studiu pentru a înregistra grilele parcurse.');
+    } else if (type === 'mastered') {
+      const list = s.questions.filter((q) => masteredSet.has(q.id));
+      $('kpi-modal-title').textContent = 'Grile stăpânite (' + list.length + ')';
+      $('kpi-modal-sub').textContent = s.name + ' · Întrebări la care ai răspuns corect';
+      bodyEl.innerHTML = list.length > 0
+        ? renderKpiQuestionCards(list, () => ({ label: 'Stăpânită ✓', cls: 'kpi-status-ok' }))
+        : renderKpiEmpty('Nicio grilă stăpânită încă', 'Întrebările la care răspunzi corect în testele finalizate vor apărea automat aici.');
+    } else if (type === 'wrong') {
+      const list = s.questions.filter((q) => wrongSet.has(q.id));
+      $('kpi-modal-title').textContent = 'Greșeli active (' + list.length + ')';
+      $('kpi-modal-sub').textContent = s.name + ' · Întrebări greșite la ultimul răspuns';
+      bodyEl.innerHTML = list.length > 0
+        ? renderKpiQuestionCards(list, () => ({ label: 'Greșeală activă', cls: 'kpi-status-bad' }))
+        : renderKpiEmpty('Nicio greșeală activă!', 'Nu ai nicio întrebare greșită în evidență la această materie.');
+
+      if (list.length > 0) {
+        footerEl.classList.remove('hidden');
+        footerEl.innerHTML = '<button type="button" id="btn-kpi-start-wrong" class="ios-btn ios-btn-primary ios-btn-full">Începe test cu greșelile active (' + list.length + ')</button>';
+        $('btn-kpi-start-wrong').addEventListener('click', () => {
+          closeKpiModal(true);
+          startSavedWrong();
+        });
+      }
+    } else if (type === 'best') {
+      const subjRuns = appState.runs.filter((r) => r.subjectKey === s.key);
+      $('kpi-modal-title').textContent = 'Cel mai bun scor';
+      $('kpi-modal-sub').textContent = s.name + ' · Detalii performanță maximă';
+
+      if (subjRuns.length > 0) {
+        const bestRun = [...subjRuns].sort((a, b) => {
+          const pctA = a.scoreTotal ? a.scoreCorrect / a.scoreTotal : 0;
+          const pctB = b.scoreTotal ? b.scoreCorrect / b.scoreTotal : 0;
+          if (pctB !== pctA) return pctB - pctA;
+          return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+        })[0];
+        const bestPct = Math.round((bestRun.scoreCorrect / (bestRun.scoreTotal || 1)) * 100);
+        const modeMap = { exam: 'Examen Real', practice: 'Mod Practică', ordered: 'Mod Ordonat', wrong: 'Greșeli salvate' };
+        const bkEntries = Object.entries(bestRun.categoryBreakdown || {});
+        const bkHtml = bkEntries.length
+          ? '<div class="kpi-item-card"><div class="card-title" style="margin-bottom:10px; font-size:15px;">Defalcare pe capitole</div>' +
+            bkEntries.map(([cat, st]) => {
+              const p = st.total ? Math.round((st.ok / st.total) * 100) : 0;
+              return '<div style="margin-bottom:8px;">' +
+                '<div class="bk-row"><span>' + escapeHtml(cat) + '</span><strong>' + st.ok + '/' + st.total + ' (' + p + '%)</strong></div>' +
+                '<div class="ios-progress-track"><div class="ios-progress-fill" style="width:' + p + '%"></div></div>' +
+              '</div>';
+            }).join('') + '</div>'
+          : '';
+
+        bodyEl.innerHTML =
+          '<div class="kpi-item-card">' +
+            '<div class="kpi-item-top">' +
+              '<span class="pill-tag kpi-status-info">' + escapeHtml(modeMap[bestRun.mode] || bestRun.mode) + '</span>' +
+              '<span class="muted-text-xs">' + escapeHtml(formatDate(bestRun.createdAt)) + '</span>' +
+            '</div>' +
+            '<div class="sum-grade-row" style="margin:6px 0;">' +
+              '<span class="sum-grade" style="font-size:28px;">Nota ' + Number(bestRun.grade).toFixed(2) + ' / 10</span>' +
+              '<span class="pill-tag kpi-status-ok">' + bestPct + '% acuratețe</span>' +
+            '</div>' +
+            '<div class="muted-text-sm">' + escapeHtml(bestRun.label) + ' · ' + bestRun.scoreCorrect + ' / ' + bestRun.scoreTotal + ' corecte</div>' +
+            '<div class="muted-text-xs" style="margin-top:6px;">Timp: ' + formatSec(bestRun.durationSec) +
+              (bestRun.timeLimitSec ? ' / ' + formatSec(bestRun.timeLimitSec) : '') +
+              (bestRun.timedOut ? ' · Încheiat la expirarea timpului' : '') + '</div>' +
+          '</div>' +
+          bkHtml;
+      } else if (sp.bestPct !== null) {
+        bodyEl.innerHTML =
+          '<div class="kpi-item-card">' +
+            '<div class="sum-grade" style="font-size:28px;">' + sp.bestPct + '%</div>' +
+            '<div class="muted-text-sm">Cel mai bun scor înregistrat în cont (' + sp.sessionsCount + ' sesiuni finalizate).</div>' +
+          '</div>';
+      } else {
+        bodyEl.innerHTML = renderKpiEmpty('Niciun scor înregistrat încă', 'Finalizează un test în modul Practică sau Examen Real pentru a salva cel mai bun scor.');
+      }
+    }
+
+    openBackdrop($('kpi-backdrop'));
+  }
+
+  function closeKpiModal(instant) {
+    closeBackdrop($('kpi-backdrop'), instant);
   }
 
   function openAccountModal(defaultTab) {
     if (defaultTab) setAuthTab(defaultTab);
     $('auth-error').classList.add('hidden');
+    $('google-local-error').classList.add('hidden');
+    $('acc-google-local').classList.add('hidden');
     const loggedIn = Boolean(appState.user);
     $('acc-guest-panel').classList.toggle('hidden', loggedIn);
     $('acc-user-panel').classList.toggle('hidden', !loggedIn);
@@ -1349,9 +2032,13 @@
 
     if (loggedIn) {
       const name = appState.user.username || 'U';
-      $('prof-avatar').textContent = name.charAt(0).toUpperCase();
+      renderAvatarEl($('prof-avatar'), appState.user);
       $('prof-username').textContent = name;
-      $('prof-sync-status').textContent = IS_FILE ? 'Salvat local pe dispozitiv' : 'Sincronizat în cloud';
+      const syncBase = appState.isLocalStatic ? 'Salvat local pe dispozitiv' : 'Sincronizat în cloud';
+      const prefix = appState.user.provider === 'google'
+        ? ((appState.user.email ? appState.user.email + ' · ' : '') + 'Cont Google · ')
+        : '';
+      $('prof-sync-status').textContent = prefix + syncBase;
       $('prof-stats').innerHTML = SUBJECTS.map((s) => {
         const done = getCompletedSet(s.key).size;
         const pct = Math.round((done / s.questions.length) * 100);
@@ -1361,19 +2048,27 @@
         '</div>';
       }).join('');
     }
-    $('account-backdrop').classList.remove('hidden');
+    openBackdrop($('account-backdrop'));
+    requestAnimationFrame(() => syncAllSegmentedThumbs(true));
   }
 
-  function closeAccountModal() {
-    $('account-backdrop').classList.add('hidden');
+  function closeAccountModal(instant) {
+    closeBackdrop($('account-backdrop'), instant);
   }
 
   function setAuthTab(tab) {
     appState.authTab = tab;
     $('auth-tab-login').classList.toggle('active', tab === 'login');
     $('auth-tab-register').classList.toggle('active', tab === 'register');
+    syncSegmentedControl($('auth-tab-login').closest('.segmented-control'), false);
     $('btn-auth-submit').textContent = tab === 'login' ? 'Intră în cont' : 'Creează cont';
     $('auth-password').setAttribute('autocomplete', tab === 'login' ? 'current-password' : 'new-password');
+    if (tab === 'register') {
+      $('auth-password').setAttribute('minlength', '4');
+    } else {
+      $('auth-password').removeAttribute('minlength');
+    }
+    $('auth-pass-hint').classList.toggle('hidden', tab !== 'register');
     $('auth-error').classList.add('hidden');
   }
 
@@ -1386,6 +2081,12 @@
 
     if (!username || password.length === 0) {
       errEl.textContent = 'Completează numele de utilizator și parola.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    if (appState.authTab === 'register' && password.length < 4) {
+      errEl.textContent = 'Parola trebuie să aibă cel puțin 4 caractere (de orice fel).';
       errEl.classList.remove('hidden');
       return;
     }
@@ -1415,6 +2116,61 @@
     }
   }
 
+  function handleGoogleLoginClick() {
+    $('auth-error').classList.add('hidden');
+    if (appState.googleEnabled) {
+      window.location.href = '/api/auth/google';
+      return;
+    }
+    if (appState.isLocalStatic || IS_FILE) {
+      $('acc-guest-panel').classList.add('hidden');
+      $('acc-google-local').classList.remove('hidden');
+      $('google-local-error').classList.add('hidden');
+      $('google-local-email').focus();
+      return;
+    }
+    const errEl = $('auth-error');
+    errEl.textContent = 'Autentificarea cu Google necesită configurarea variabilelor GOOGLE_CLIENT_ID și GOOGLE_CLIENT_SECRET în Netlify.';
+    errEl.classList.remove('hidden');
+  }
+
+  async function handleGoogleLocalSubmit(e) {
+    e.preventDefault();
+    const email = $('google-local-email').value.trim();
+    const name = $('google-local-name').value.trim();
+    const errEl = $('google-local-error');
+    errEl.classList.add('hidden');
+
+    if (!email || !email.includes('@')) {
+      errEl.textContent = 'Introdu o adresă de email Google validă.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    const btn = $('btn-google-local-submit');
+    btn.disabled = true;
+    try {
+      const data = await apiRequest('/api/auth/google-local', {
+        method: 'POST',
+        body: { email, name }
+      });
+      appState.user = data.user;
+      writeToken(data.token || '');
+      appState.progress = data.progress || {};
+      appState.runs = data.runs || [];
+      $('google-local-email').value = '';
+      $('google-local-name').value = '';
+      updateAccountButton();
+      closeAccountModal();
+      renderCurrentView();
+    } catch (err) {
+      errEl.textContent = err.message || 'Autentificare Google eșuată.';
+      errEl.classList.remove('hidden');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   async function handleLogout() {
     try { await apiRequest('/api/auth/logout', { method: 'POST' }); } catch (_) {}
     appState.user = null;
@@ -1433,10 +2189,20 @@
     $('btn-account').addEventListener('click', () => openAccountModal('login'));
     $('btn-close-account').addEventListener('click', closeAccountModal);
     $('account-backdrop').addEventListener('click', (e) => { if (e.target === $('account-backdrop')) closeAccountModal(); });
+    $('btn-close-kpi').addEventListener('click', closeKpiModal);
+    $('kpi-backdrop').addEventListener('click', (e) => { if (e.target === $('kpi-backdrop')) closeKpiModal(); });
+    bindHubScrollMotion();
 
     $('auth-tab-login').addEventListener('click', () => setAuthTab('login'));
     $('auth-tab-register').addEventListener('click', () => setAuthTab('register'));
     $('auth-form').addEventListener('submit', handleAuthSubmit);
+    $('btn-google-login').addEventListener('click', handleGoogleLoginClick);
+    $('btn-google-local-back').addEventListener('click', () => {
+      $('acc-google-local').classList.add('hidden');
+      $('acc-guest-panel').classList.remove('hidden');
+      requestAnimationFrame(() => syncAllSegmentedThumbs(true));
+    });
+    $('google-local-form').addEventListener('submit', handleGoogleLocalSubmit);
     $('btn-logout').addEventListener('click', handleLogout);
     $('btn-toggle-pass').addEventListener('click', () => {
       const inp = $('auth-password');
@@ -1448,6 +2214,11 @@
     $('btn-start-random').addEventListener('click', startRandom);
     $('btn-start-wrong').addEventListener('click', startSavedWrong);
     $('btn-open-study').addEventListener('click', openStudy);
+    $('btn-open-chapters').addEventListener('click', () => openChaptersMenu('fwd'));
+    $('btn-reset-all-chapters').addEventListener('click', () => {
+      resetChapterQuestions(appState.subjectKey, null);
+      renderChaptersMenu();
+    });
 
     $('btn-q-prev').addEventListener('click', () => goQuizDelta(-1));
     $('btn-q-next').addEventListener('click', () => goQuizDelta(1));
@@ -1474,9 +2245,9 @@
       renderStudyCard();
     });
     $('btn-study-list').addEventListener('click', openStudyJumpSheet);
-    $('btn-close-study-jump').addEventListener('click', () => $('study-jump-backdrop').classList.add('hidden'));
+    $('btn-close-study-jump').addEventListener('click', () => closeBackdrop($('study-jump-backdrop')));
     $('study-jump-backdrop').addEventListener('click', (e) => {
-      if (e.target === $('study-jump-backdrop')) $('study-jump-backdrop').classList.add('hidden');
+      if (e.target === $('study-jump-backdrop')) closeBackdrop($('study-jump-backdrop'));
     });
     $('btn-st-prev').addEventListener('click', () => goStudyDelta(-1));
     $('btn-st-next').addEventListener('click', () => goStudyDelta(1));
@@ -1510,6 +2281,12 @@
     );
 
     document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (!$('kpi-backdrop').classList.contains('hidden')) { closeKpiModal(); return; }
+        if (!$('account-backdrop').classList.contains('hidden')) { closeAccountModal(); return; }
+        if (!$('sheet-backdrop').classList.contains('hidden')) { closeMapSheet(); return; }
+        if (!$('study-jump-backdrop').classList.contains('hidden')) { closeBackdrop($('study-jump-backdrop')); return; }
+      }
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
       if (appState.view === 'quiz') {
         const k = e.key.toUpperCase();
@@ -1530,10 +2307,23 @@
       }
     });
 
-    window.addEventListener('beforeunload', flushStudyProgress);
+    let resizeRaf = 0;
+    window.addEventListener('resize', () => {
+      if (resizeRaf) return;
+      resizeRaf = requestAnimationFrame(() => {
+        resizeRaf = 0;
+        syncAllSegmentedThumbs(true);
+      });
+    }, { passive: true });
+    window.addEventListener('beforeunload', () => {
+      flushStudyProgress();
+      flushChapterProgress();
+    });
   }
 
   applyTheme(document.documentElement.classList.contains('dark'));
+  document.body.classList.toggle('hub-fixed-mode', appState.view === 'hub');
+  initLiquidLight();
   bindEvents();
   renderHub();
   initSession();

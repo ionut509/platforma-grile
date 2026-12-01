@@ -3,7 +3,21 @@ import type { Context } from "@netlify/functions";
 import { getDatabase } from "@netlify/database";
 
 const SESSION_COOKIE = "grile_session";
+const OAUTH_STATE_COOKIE = "grile_oauth_state";
 const TOKEN_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+
+export function getEnv(key: string): string | undefined {
+  const fromNetlify = (globalThis as { Netlify?: { env?: { get: (k: string) => string | undefined } } }).Netlify?.env?.get(key);
+  if (fromNetlify !== undefined) return fromNetlify;
+  return typeof process !== "undefined" ? process.env[key] : undefined;
+}
+
+export function getGoogleConfig(): { clientId: string; clientSecret: string } | null {
+  const clientId = getEnv("GOOGLE_CLIENT_ID")?.trim();
+  const clientSecret = getEnv("GOOGLE_CLIENT_SECRET")?.trim();
+  if (!clientId || !clientSecret) return null;
+  return { clientId, clientSecret };
+}
 
 export interface SessionPayload {
   uid: number;
@@ -36,7 +50,7 @@ export interface RunEntry {
 }
 
 function getSecret(): string {
-  const secret = (globalThis as { Netlify?: { env?: { get: (k: string) => string | undefined } } }).Netlify?.env?.get("AUTH_SESSION_SECRET");
+  const secret = getEnv("AUTH_SESSION_SECRET");
   if (!secret || secret.length < 16) {
     throw new Error("AUTH_SESSION_SECRET environment variable is not configured.");
   }
@@ -121,6 +135,30 @@ export function setSessionCookie(context: Context, token: string, req: Request):
 
 export function clearSessionCookie(context: Context): void {
   context.cookies.delete({ name: SESSION_COOKIE, path: "/" });
+}
+
+export function createOAuthState(context: Context, req: Request): string {
+  const state = crypto.randomBytes(24).toString("base64url");
+  const isHttps = req.url.startsWith("https://") || req.headers.get("x-forwarded-proto") === "https";
+  context.cookies.set({
+    name: OAUTH_STATE_COOKIE,
+    value: state,
+    httpOnly: true,
+    sameSite: "Lax",
+    path: "/",
+    maxAge: 600,
+    secure: isHttps,
+  });
+  return state;
+}
+
+export function verifyAndClearOAuthState(context: Context, providedState: string): boolean {
+  const stored = context.cookies.get(OAUTH_STATE_COOKIE) || "";
+  context.cookies.delete({ name: OAUTH_STATE_COOKIE, path: "/" });
+  if (!stored || !providedState) return false;
+  const bufA = Buffer.from(stored, "utf8");
+  const bufB = Buffer.from(providedState, "utf8");
+  return bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
 }
 
 export function sanitizeIdArray(input: unknown): number[] {
