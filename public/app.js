@@ -298,7 +298,7 @@
       fontFamily: cs.fontFamily,
       fontSize: cs.fontSize,
       fontWeight: cs.fontWeight,
-      lineHeight: cs.lineHeight,
+      lineHeight: el.tagName === 'BUTTON' ? 'normal' : '',
       letterSpacing: cs.letterSpacing,
       textAlign: cs.textAlign
     };
@@ -309,7 +309,8 @@
     el.style.fontFamily = typo.fontFamily;
     el.style.fontSize = typo.fontSize;
     el.style.fontWeight = typo.fontWeight;
-    el.style.lineHeight = typo.lineHeight;
+    if (typo.lineHeight) el.style.lineHeight = typo.lineHeight;
+    else el.style.removeProperty('line-height');
     el.style.letterSpacing = typo.letterSpacing;
     el.style.textAlign = typo.textAlign;
   }
@@ -529,7 +530,7 @@
     shell.style.borderRadius = fromRadius + 'px';
 
     const duration = opening ? 265 : 240;
-    const easing = opening ? 'cubic-bezier(0.2, 1.06, 0.34, 1)' : 'cubic-bezier(0.22, 1, 0.36, 1)';
+    const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
     const animations = [];
     const animate = (element, frames, options) => {
       if (!element?.animate) return;
@@ -794,7 +795,7 @@
     const from = snapshot.rect;
     const fromRadius = snapshot.radius || 20;
     const duration = options?.duration ?? (reverse ? 235 : 255);
-    const easing = reverse ? 'cubic-bezier(0.22, 1, 0.36, 1)' : 'cubic-bezier(0.2, 1.06, 0.34, 1)';
+    const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
     const animations = [];
     const animate = (el, frames, opts) => {
       if (!el?.animate) return null;
