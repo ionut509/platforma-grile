@@ -120,6 +120,7 @@ html, body {
   line-height: 1.5;
   overflow-x: hidden;
   overflow-x: clip;
+  overscroll-behavior-y: contain;
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -1382,9 +1383,11 @@ html:not(.dark) .ios-btn-exam-red {
   background: var(--glass-card-solid);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  contain: layout style;
-  will-change: transform, opacity;
   transform-origin: center center;
+}
+.question-card.is-swiping,
+.question-card.is-card-animating {
+  will-change: transform, opacity;
 }
 .question-card .q-text,
 .question-card .code-box,

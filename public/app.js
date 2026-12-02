@@ -2348,7 +2348,11 @@
         btn.type = 'button';
         btn.className = 'opt-btn';
         btn.innerHTML = '<span class="opt-letter">' + (LETTERS[i] || (i + 1)) + '</span><span>' + escapeHtml(opt.text) + '</span>';
-        btn.addEventListener('click', () => pickOption(i));
+        btn._onDirectTap = () => pickOption(i);
+        btn.addEventListener('click', () => {
+          if (performance.now() - (btn._lastDirectTapAt || 0) < 450) return;
+          pickOption(i);
+        });
         optsEl.appendChild(btn);
       });
       optsEl._sessionRef = ses;
@@ -2974,6 +2978,7 @@
     let pendingCurX = 0, moveRaf = 0, suppressClickRaf = 0;
     let tracking = false, axis = null, animating = false, activePointerId = null;
     let suppressMouseDragClick = false, startedOnInteractive = false, isTouchDrag = false;
+    let tapOptBtn = null, tapDownTime = 0, tapOnly = false;
     let touchStartX = 0, touchStartY = 0, touchCodeScroll = false;
     let exitTimer = null, enterTimer = null, snapTimer = null;
 
@@ -3001,7 +3006,7 @@
     }
 
     function resetCardStyle() {
-      cardEl.classList.remove('is-swiping');
+      cardEl.classList.remove('is-swiping', 'is-card-animating');
       cardEl.style.transition = '';
       cardEl.style.transform = '';
       cardEl.style.opacity = '';
@@ -3030,6 +3035,9 @@
       activePointerId = null;
       startedOnInteractive = false;
       isTouchDrag = false;
+      tapOptBtn = null;
+      tapDownTime = 0;
+      tapOnly = false;
       axis = null;
       dx = 0;
       vx = 0;
@@ -3052,6 +3060,7 @@
       }
 
       animating = true;
+      cardEl.classList.add('is-card-animating');
       const curDx = typeof startDx === 'number' ? startDx : 0;
       const exitX = Math.abs(curDx) > 20 ? (curDx - dir * 88) : (-dir * 46);
       const exitDur = Math.abs(curDx) > 20 ? 75 : 70;
@@ -3067,6 +3076,7 @@
         if (document.activeElement && cardEl.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
           document.activeElement.blur();
         }
+        cardEl.classList.add('is-card-animating');
         cardEl.style.transition = 'none';
         cardEl.style.transform = 'translate3d(' + (dir * 28) + 'px, 0, 0) scale(0.98)';
         cardEl.style.opacity = '0.25';
@@ -3086,7 +3096,7 @@
 
     function paintDrag() {
       moveRaf = 0;
-      if (!tracking || axis !== 'x') return;
+      if (!tracking || tapOnly || axis !== 'x') return;
       const curX = pendingCurX;
       const dir = curX < 0 ? 1 : -1;
       const allowed = canMoveFn(dir);
@@ -3124,7 +3134,7 @@
       if (touchCodeScroll || !e.touches || e.touches.length !== 1) return;
       const tdx = e.touches[0].clientX - touchStartX;
       const tdy = e.touches[0].clientY - touchStartY;
-      if (axis === 'x' || (Math.abs(tdx) > 8 && Math.abs(tdx) > Math.abs(tdy) * 1.15)) {
+      if (axis === 'x' || (Math.abs(tdx) > 5 && Math.abs(tdx) > Math.abs(tdy))) {
         if (e.cancelable) {
           e.preventDefault();
           if (IS_TOUCH_DEBUG && axis !== 'x') logTouchDebug('tm:prev');
@@ -3133,7 +3143,7 @@
     }, { passive: false });
 
     function onPointerMove(e) {
-      if (!tracking || e.pointerId !== activePointerId) return;
+      if (!tracking || tapOnly || e.pointerId !== activePointerId) return;
       const curX = e.clientX - startX;
       const curY = e.clientY - startY;
 
@@ -3174,6 +3184,10 @@
       const finalCurX = pendingCurX;
       const finalVx = vx;
       const wasTouch = isTouchDrag;
+      const downBtn = tapOptBtn;
+      const downX = startX;
+      const downY = startY;
+      const downTime = tapDownTime;
       resetSwipeState();
 
       if (dragAxis === 'x') {
@@ -3202,6 +3216,27 @@
             resetCardStyle();
           }, 210);
         }
+        return;
+      }
+
+      if (
+        e &&
+        e.type === 'pointerup' &&
+        wasTouch &&
+        downBtn &&
+        downBtn.isConnected &&
+        !downBtn.disabled &&
+        typeof downBtn._onDirectTap === 'function' &&
+        Math.hypot(e.clientX - downX, e.clientY - downY) < 12 &&
+        performance.now() - downTime < 450
+      ) {
+        const upEl = document.elementFromPoint(e.clientX, e.clientY);
+        const upBtn = upEl && upEl.closest ? upEl.closest('.opt-btn') : null;
+        if (!upBtn || upBtn === downBtn) {
+          downBtn._lastDirectTapAt = performance.now();
+          logTouchDebug('directTap');
+          downBtn._onDirectTap();
+        }
       }
     }
 
@@ -3211,11 +3246,17 @@
       else clearSuppressClick();
       if (snapTimer) { clearTimeout(snapTimer); snapTimer = null; }
       if (isInsideScrollableCode(e.target)) return;
-      if (animating || e.isPrimary === false) return;
+      if (e.isPrimary === false) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
 
+      const optBtn = e.target && e.target.closest ? e.target.closest('.opt-btn') : null;
+      if (animating && !optBtn) return;
+
       isTouchDrag = e.pointerType === 'touch';
+      tapOptBtn = optBtn;
+      tapDownTime = performance.now();
+      tapOnly = Boolean(animating && optBtn);
       startedOnInteractive = Boolean(e.target && e.target.closest && e.target.closest('button, a, .opt-btn, input, textarea'));
       activePointerId = e.pointerId;
       startX = e.clientX;
