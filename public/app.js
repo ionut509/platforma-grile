@@ -5,6 +5,7 @@
   const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
   const TOKEN_KEY = 'grile_session_token';
   const THEME_KEY = 'grile_theme';
+  const LIQUID_FX_KEY = 'grile_liquid_fx';
   const OFFLINE_DB_KEY = 'grile_offline_db_v1';
   const CHAPTER_PROG_KEY = 'grile_chapter_quiz_v1';
   const IS_FILE = window.location.protocol === 'file:';
@@ -1119,21 +1120,272 @@
     el.addEventListener('animationend', () => el.classList.remove(className), { once: true });
   }
 
+  function ensureSegmentedLoupe(container) {
+    if (!container) return null;
+    const thumb = container.querySelector('.seg-thumb');
+    if (!thumb) return null;
+    const btns = Array.from(container.querySelectorAll('.seg-btn'));
+    let track = thumb.querySelector('.seg-loupe-track');
+    if (!track) {
+      track = document.createElement('span');
+      track.className = 'seg-loupe-track';
+      track.setAttribute('aria-hidden', 'true');
+      thumb.appendChild(track);
+    }
+    if (track.children.length !== btns.length) {
+      track.innerHTML = '';
+      btns.forEach((b) => {
+        const item = document.createElement('span');
+        item.className = 'seg-loupe-item';
+        item.textContent = b.textContent.trim();
+        track.appendChild(item);
+      });
+    }
+    const items = Array.from(track.children);
+    btns.forEach((b, idx) => {
+      const item = items[idx];
+      if (!item) return;
+      item.style.left = b.offsetLeft + 'px';
+      item.style.width = b.offsetWidth + 'px';
+    });
+    return track;
+  }
+
+  function applySegmentedLoupePos(container, x, thumbW, scaleY) {
+    const thumb = container && container.querySelector('.seg-thumb');
+    if (!thumb) return;
+    const sy = typeof scaleY === 'number' ? scaleY : 1;
+    thumb.style.width = thumbW + 'px';
+    thumb.style.transform = 'translate3d(' + x.toFixed(1) + 'px, 0, 0)' + (sy !== 1 ? ' scale3d(1.03, ' + sy.toFixed(3) + ', 1)' : '');
+    const track = ensureSegmentedLoupe(container);
+    if (track) {
+      track.style.transform = 'translate3d(' + (-x).toFixed(1) + 'px, 0, 0)';
+    }
+    container.querySelectorAll('.seg-btn').forEach((b) => {
+      const l = Math.max(0, x - b.offsetLeft);
+      const r = Math.max(0, x + thumbW - b.offsetLeft);
+      b.style.setProperty('--btn-loupe-l', l.toFixed(1) + 'px');
+      b.style.setProperty('--btn-loupe-r', r.toFixed(1) + 'px');
+    });
+  }
+
   function syncSegmentedControl(container, immediate) {
     if (!container) return;
     const thumb = container.querySelector('.seg-thumb');
     const activeBtn = container.querySelector('.seg-btn.active');
     if (!thumb || !activeBtn || activeBtn.offsetWidth <= 0) return;
 
-    if (immediate || prefersReducedMotion()) {
-      thumb.classList.add('no-anim');
+    const targetX = activeBtn.offsetLeft;
+    const targetW = activeBtn.offsetWidth;
+    const fxOn = document.body.classList.contains('liquid-fx-on');
+
+    if (container._segRaf) {
+      cancelAnimationFrame(container._segRaf);
+      container._segRaf = 0;
     }
-    thumb.style.width = activeBtn.offsetWidth + 'px';
-    thumb.style.transform = 'translate3d(' + activeBtn.offsetLeft + 'px, 0, 0)';
-    if (immediate || prefersReducedMotion()) {
-      void thumb.offsetWidth;
-      thumb.classList.remove('no-anim');
+
+    if (!fxOn || immediate || prefersReducedMotion()) {
+      if (immediate || prefersReducedMotion()) thumb.classList.add('no-anim');
+      thumb.classList.remove('is-droplet-glide');
+      applySegmentedLoupePos(container, targetX, targetW, 1);
+      container._loupeX = targetX;
+      container._loupeW = targetW;
+      if (immediate || prefersReducedMotion()) {
+        void thumb.offsetWidth;
+        thumb.classList.remove('no-anim');
+      }
+      return;
     }
+
+    const startX = typeof container._loupeX === 'number' ? container._loupeX : targetX;
+    const startW = typeof container._loupeW === 'number' ? container._loupeW : targetW;
+    if (Math.abs(targetX - startX) < 0.5 && Math.abs(targetW - startW) < 0.5) {
+      applySegmentedLoupePos(container, targetX, targetW, 1);
+      container._loupeX = targetX;
+      container._loupeW = targetW;
+      return;
+    }
+
+    thumb.classList.add('no-anim');
+    thumb.classList.remove('is-droplet-glide');
+    void thumb.offsetWidth;
+    thumb.classList.add('is-droplet-glide');
+    const dur = 310;
+    const t0 = performance.now();
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / dur);
+      const s = 1 - Math.pow(1 - p, 3);
+      const overshoot = p < 1 ? Math.sin(p * Math.PI) * 0.045 : 0;
+      const curX = startX + (targetX - startX) * (s + overshoot * Math.sign(targetX - startX));
+      const curW = startW + (targetW - startW) * s;
+      const stretchY = 1 + Math.sin(p * Math.PI) * 0.07;
+      container._loupeX = curX;
+      container._loupeW = curW;
+      applySegmentedLoupePos(container, curX, curW, stretchY);
+      if (p < 1) {
+        container._segRaf = requestAnimationFrame(step);
+      } else {
+        container._segRaf = 0;
+        container._loupeX = targetX;
+        container._loupeW = targetW;
+        applySegmentedLoupePos(container, targetX, targetW, 1);
+        thumb.classList.remove('is-droplet-glide');
+        thumb.classList.remove('no-anim');
+      }
+    };
+    container._segRaf = requestAnimationFrame(step);
+  }
+
+  function buildLiquidLensMap(width, height, cornerRatio, rimStrength, domeStrength, rimFraction) {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return '';
+      const img = ctx.createImageData(width, height);
+      const data = img.data;
+      const ar = width / height;
+      const hw = ar * 0.5;
+      const hh = 0.5;
+      const r = Math.min(hh, cornerRatio * 0.5);
+      const rimDepth = Math.max(0.08, r * (rimFraction || 0.36));
+
+      for (let y = 0; y < height; y++) {
+        const py = (y / (height - 1)) - 0.5;
+        const ay = Math.abs(py);
+        const qy = Math.max(0, ay - (hh - r));
+        for (let x = 0; x < width; x++) {
+          const px = ((x / (width - 1)) - 0.5) * ar;
+          const ax = Math.abs(px);
+          const qx = Math.max(0, ax - (hw - r));
+          const cornerDist = Math.hypot(qx, qy);
+          const edgeDist = Math.max(0, r - cornerDist);
+
+          let nx = 0;
+          let ny = 0;
+          if (cornerDist > 0.0001) {
+            nx = (px >= 0 ? -1 : 1) * (qx / cornerDist);
+            ny = (py >= 0 ? -1 : 1) * (qy / cornerDist);
+          } else {
+            nx = ax > ay ? (px >= 0 ? -1 : 1) : 0;
+            ny = ay >= ax ? (py >= 0 ? -1 : 1) : 0;
+          }
+
+          const t = Math.min(1, edgeDist / rimDepth);
+          const meniscus = Math.pow(1 - t, 1.75) * rimStrength;
+          const domeProfile = Math.sin(t * Math.PI * 0.5) * domeStrength;
+
+          let dispX = nx * meniscus - (px / hw) * domeProfile;
+          let dispY = ny * meniscus - (py / hh) * domeProfile;
+          dispX = Math.max(-1, Math.min(1, dispX));
+          dispY = Math.max(-1, Math.min(1, dispY));
+
+          const idx = (y * width + x) * 4;
+          data[idx] = Math.round(128 + dispX * 126);
+          data[idx + 1] = Math.round(128 + dispY * 126);
+          data[idx + 2] = 128;
+          data[idx + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      return canvas.toDataURL('image/png');
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function initLiquidLensSvgMaps() {
+    const capMap = $('lg-capsule-map');
+    const sliderMap = $('lg-slider-map');
+    const dropMap = $('lg-droplet-map');
+    const cardMap = $('lg-card-map');
+    if (!capMap && !sliderMap && !dropMap && !cardMap) return;
+
+    const setHref = (el, url) => {
+      if (!el || !url) return;
+      el.setAttribute('href', url);
+      el.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', url);
+    };
+    setHref(capMap, buildLiquidLensMap(160, 64, 1.0, 0.96, 0.26, 0.28));
+    setHref(sliderMap, buildLiquidLensMap(180, 64, 1.0, 0.86, 0.34, 0.20));
+    setHref(dropMap, buildLiquidLensMap(96, 96, 1.0, 0.98, 0.36, 0.34));
+    setHref(cardMap, buildLiquidLensMap(160, 120, 0.34, 0.78, 0.14, 0.28));
+  }
+
+  function initSegmentedDrag() {
+    document.querySelectorAll('.segmented-control').forEach((ctrl) => {
+      if (ctrl._dragBound) return;
+      ctrl._dragBound = true;
+      const thumb = ctrl.querySelector('.seg-thumb');
+      const btns = Array.from(ctrl.querySelectorAll('.seg-btn'));
+      if (!thumb || btns.length < 2) return;
+
+      let dragState = null;
+      ctrl.addEventListener('pointerdown', (e) => {
+        if (!document.body.classList.contains('liquid-fx-on')) return;
+        if (e.button && e.button !== 0) return;
+        const rect = ctrl.getBoundingClientRect();
+        const thumbWidth = btns[0].offsetWidth;
+        const minX = btns[0].offsetLeft;
+        const maxX = btns[btns.length - 1].offsetLeft;
+        const activeBtn = ctrl.querySelector('.seg-btn.active') || btns[0];
+        dragState = {
+          pointerId: e.pointerId,
+          startX: e.clientX,
+          ctrlLeft: rect.left,
+          thumbWidth,
+          minX,
+          maxX,
+          curX: activeBtn.offsetLeft,
+          moved: false
+        };
+      }, { passive: true });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!dragState || e.pointerId !== dragState.pointerId) return;
+        const dx = e.clientX - dragState.startX;
+        if (!dragState.moved && Math.abs(dx) < 6) return;
+        if (!dragState.moved) {
+          dragState.moved = true;
+          thumb.classList.add('no-anim');
+          ctrl.classList.add('is-dragging-droplet');
+        }
+        const relX = e.clientX - dragState.ctrlLeft - dragState.thumbWidth * 0.5;
+        const clampedX = Math.max(dragState.minX, Math.min(dragState.maxX, relX));
+        dragState.curX = clampedX;
+        ctrl._loupeX = clampedX;
+        ctrl._loupeW = dragState.thumbWidth;
+        applySegmentedLoupePos(ctrl, clampedX, dragState.thumbWidth, 1.07);
+      }, { passive: true });
+
+      function endDrag(e) {
+        if (!dragState || e.pointerId !== dragState.pointerId) return;
+        const wasMoved = dragState.moved;
+        const curX = dragState.curX;
+        dragState = null;
+        if (!wasMoved) return;
+
+        ctrl.classList.remove('is-dragging-droplet');
+        thumb.classList.remove('no-anim');
+        let nearest = btns[0];
+        let bestDist = Infinity;
+        btns.forEach((b) => {
+          const d = Math.abs(b.offsetLeft - curX);
+          if (d < bestDist) {
+            bestDist = d;
+            nearest = b;
+          }
+        });
+        if (!nearest.classList.contains('active')) {
+          nearest.click();
+        } else {
+          syncSegmentedControl(ctrl, false);
+        }
+      }
+      window.addEventListener('pointerup', endDrag, { passive: true });
+      window.addEventListener('pointercancel', endDrag, { passive: true });
+    });
   }
 
   function syncAllSegmentedThumbs(immediate) {
@@ -1172,9 +1424,10 @@
 
     let activePressed = null;
     document.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'touch') return;
+      const fxOn = document.body.classList.contains('liquid-fx-on');
+      if (e.pointerType === 'touch' && !fxOn) return;
       const target = e.target && e.target.closest ? e.target.closest(selector) : null;
-      if (!target || target.closest('.modal-backdrop')) return;
+      if (!target || (!fxOn && target.closest('.modal-backdrop'))) return;
       applyPos(target, e);
       activePressed = target;
       target.classList.add('is-pressing');
@@ -1202,6 +1455,69 @@
   function toggleTheme() {
     applyTheme(!document.documentElement.classList.contains('dark'));
     triggerPop($('btn-theme'), 'anim-spin');
+  }
+
+  let liquidMorphTimer = 0;
+  let liquidLensRaf = 0;
+
+  function animateLiquidLensing(enabled) {
+    if (liquidLensRaf) {
+      cancelAnimationFrame(liquidLensRaf);
+      liquidLensRaf = 0;
+    }
+    const specs = [
+      { el: $('lg-capsule-disp'), target: 22 },
+      { el: $('lg-slider-disp'), target: 14 },
+      { el: $('lg-droplet-disp'), target: 28 },
+      { el: $('lg-card-disp'), target: 14 }
+    ].filter((s) => s.el);
+    if (!specs.length || prefersReducedMotion() || !enabled) {
+      specs.forEach((s) => s.el.setAttribute('scale', enabled ? String(s.target) : '0'));
+      return;
+    }
+    const dur = 480;
+    const t0 = performance.now();
+    const tick = (now) => {
+      const p = Math.min(1, (now - t0) / dur);
+      const ease = 1 - Math.pow(1 - p, 3);
+      specs.forEach((s) => s.el.setAttribute('scale', (s.target * ease).toFixed(1)));
+      if (p < 1) {
+        liquidLensRaf = requestAnimationFrame(tick);
+      } else {
+        liquidLensRaf = 0;
+      }
+    };
+    specs.forEach((s) => s.el.setAttribute('scale', '0'));
+    liquidLensRaf = requestAnimationFrame(tick);
+  }
+
+  function applyLiquidFx(enabled, animateTransform) {
+    if (animateTransform && !prefersReducedMotion()) {
+      document.body.classList.remove('liquid-fx-morphing');
+      void document.body.offsetWidth;
+      document.body.classList.add('liquid-fx-morphing');
+      clearTimeout(liquidMorphTimer);
+      liquidMorphTimer = setTimeout(() => {
+        document.body.classList.remove('liquid-fx-morphing');
+      }, 680);
+      animateLiquidLensing(enabled);
+    } else {
+      animateLiquidLensing(enabled);
+    }
+    document.body.classList.toggle('liquid-fx-on', enabled);
+    const btn = $('btn-liquid-fx');
+    if (btn) {
+      btn.classList.toggle('is-fx-active', enabled);
+      btn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    }
+    try { localStorage.setItem(LIQUID_FX_KEY, enabled ? '1' : '0'); } catch (_) {}
+    requestAnimationFrame(() => syncAllSegmentedThumbs(true));
+  }
+
+  function toggleLiquidFx() {
+    const next = !document.body.classList.contains('liquid-fx-on');
+    applyLiquidFx(next, true);
+    triggerPop($('btn-liquid-fx'), 'anim-pop');
   }
 
   // ---------------- OFFLINE / API LAYER ----------------
@@ -3870,6 +4186,7 @@
   // ---------------- BOOT ----------------
   function bindEvents() {
     $('btn-theme').addEventListener('click', toggleTheme);
+    if ($('btn-liquid-fx')) $('btn-liquid-fx').addEventListener('click', toggleLiquidFx);
     $('btn-nav-back').addEventListener('click', handleBack);
     bindExamExitSlider();
     $('btn-close-exam-exit').addEventListener('click', () => closeExamExitModal());
@@ -4054,9 +4371,12 @@
   }
 
   applyTheme(document.documentElement.classList.contains('dark'));
+  initLiquidLensSvgMaps();
+  applyLiquidFx((() => { try { return localStorage.getItem(LIQUID_FX_KEY) !== '0'; } catch (_) { return true; } })(), false);
   document.body.classList.toggle('hub-fixed-mode', appState.view === 'hub');
   initLiquidLight();
   bindEvents();
+  initSegmentedDrag();
   renderHub();
   initSession();
 })();

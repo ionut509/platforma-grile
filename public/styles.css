@@ -2575,6 +2575,500 @@ html.dark .exam-exit-modal {
   transition: transform 130ms cubic-bezier(0.22, 1.18, 0.36, 1) !important;
 }
 
+/* ==========================================================
+   ADVANCED 3D APPLE LIQUID GLASS & WATER-DROP LENS MODE
+   ========================================================== */
+#btn-liquid-fx.is-fx-active {
+  color: #70d7ff;
+  border-color: rgba(112, 215, 255, 0.52);
+  background:
+    radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.44), rgba(90, 200, 250, 0.20) 42%, rgba(10, 132, 255, 0.16) 85%);
+  box-shadow:
+    0 6px 18px rgba(10, 132, 255, 0.28),
+    inset 0 2px 3px rgba(255, 255, 255, 0.65),
+    inset 0 -2px 4px rgba(10, 132, 255, 0.35);
+}
+html:not(.dark) #btn-liquid-fx.is-fx-active {
+  color: #007aff;
+  border-color: rgba(0, 122, 255, 0.40);
+  background:
+    radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.96), rgba(140, 210, 255, 0.32) 60%, rgba(0, 122, 255, 0.18) 95%);
+  box-shadow:
+    0 6px 16px rgba(0, 122, 255, 0.20),
+    inset 0 2px 3px rgba(255, 255, 255, 1),
+    inset 0 -2px 4px rgba(0, 122, 255, 0.20);
+}
+
+@keyframes liquidDropMorph {
+  0%   { transform: scale3d(0.90, 1.09, 1); }
+  38%  { transform: scale3d(1.06, 0.94, 1); }
+  68%  { transform: scale3d(0.985, 1.025, 1); }
+  100% { transform: scale3d(1, 1, 1); }
+}
+
+@keyframes liquidDropBounce {
+  0%   { transform: scale3d(1.06, 0.93, 1); }
+  45%  { transform: scale3d(0.975, 1.035, 1); }
+  78%  { transform: scale3d(1.015, 0.992, 1); }
+  100% { transform: scale3d(1, 1, 1); }
+}
+
+@keyframes dropletGlide {
+  0%   { filter: brightness(1.02) saturate(1.05); }
+  40%  { filter: brightness(1.18) saturate(1.25); }
+  100% { filter: brightness(1.02) saturate(1.05); }
+}
+
+/* Staggered morph wave across all controls when toggling Liquid Glass mode */
+body.liquid-fx-morphing .ios-btn,
+body.liquid-fx-morphing .glass-pill-btn,
+body.liquid-fx-morphing .icon-glass-btn,
+body.liquid-fx-morphing .account-pill-btn,
+body.liquid-fx-morphing .opt-btn,
+body.liquid-fx-morphing .chip,
+body.liquid-fx-morphing .nav-cell,
+body.liquid-fx-morphing .segmented-control,
+body.liquid-fx-morphing .ios-switch-row,
+body.liquid-fx-morphing .subject-rect-card,
+body.liquid-fx-morphing .study-cta-card,
+body.liquid-fx-morphing .chapter-row-btn,
+body.liquid-fx-morphing .kpi-tile,
+body.liquid-fx-morphing .glass-card {
+  animation: liquidDropMorph 620ms cubic-bezier(0.22, 1.28, 0.36, 1) both;
+}
+
+/* Kill mouse flashlight glow completely in 3D Liquid Glass mode */
+body.liquid-fx-on .glass-card::after,
+body.liquid-fx-on .glass-pill-btn::after,
+body.liquid-fx-on .icon-glass-btn::after,
+body.liquid-fx-on .account-pill-btn::after,
+body.liquid-fx-on .ios-btn::after,
+body.liquid-fx-on .opt-btn::after,
+body.liquid-fx-on .kpi-tile-interactive::after,
+body.liquid-fx-on .chapter-row-btn::after,
+body.liquid-fx-on .chip::after,
+body.liquid-fx-on .run-card::after {
+  opacity: 0 !important;
+  display: none !important;
+}
+
+/* Rich refractive ambient backdrop so transparent 3D droplets bend vivid depth */
+body.liquid-fx-on .ambient-orb {
+  filter: blur(58px);
+  opacity: 0.44;
+}
+html:not(.dark) body.liquid-fx-on .ambient-orb {
+  opacity: 0.38;
+}
+body.liquid-fx-on .orb-3 {
+  opacity: 0.32;
+}
+
+/* Shared 3D chromatic meniscus rim */
+body.liquid-fx-on .glass-card::before,
+body.liquid-fx-on .brand-lockup::before,
+body.liquid-fx-on .glass-pill-btn::before,
+body.liquid-fx-on .icon-glass-btn::before,
+body.liquid-fx-on .account-pill-btn::before,
+body.liquid-fx-on .ios-btn::before,
+body.liquid-fx-on .seg-thumb::before,
+body.liquid-fx-on .opt-btn::before,
+body.liquid-fx-on .kpi-tile::before,
+body.liquid-fx-on .chapter-row-btn::before,
+body.liquid-fx-on .chip::before,
+body.liquid-fx-on .run-card::before {
+  padding: 1.25px;
+  background: linear-gradient(
+    138deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(110, 225, 255, 0.48) 22%,
+    rgba(255, 255, 255, 0.14) 50%,
+    rgba(205, 145, 255, 0.40) 78%,
+    rgba(255, 255, 255, 0.68) 100%
+  );
+}
+html:not(.dark) body.liquid-fx-on .glass-card::before,
+html:not(.dark) body.liquid-fx-on .glass-pill-btn::before,
+html:not(.dark) body.liquid-fx-on .icon-glass-btn::before,
+html:not(.dark) body.liquid-fx-on .account-pill-btn::before,
+html:not(.dark) body.liquid-fx-on .ios-btn::before,
+html:not(.dark) body.liquid-fx-on .seg-thumb::before,
+html:not(.dark) body.liquid-fx-on .opt-btn::before,
+html:not(.dark) body.liquid-fx-on .chip::before {
+  background: linear-gradient(
+    138deg,
+    rgba(255, 255, 255, 0.98) 0%,
+    rgba(95, 200, 255, 0.52) 24%,
+    rgba(255, 255, 255, 0.35) 50%,
+    rgba(180, 130, 255, 0.38) 78%,
+    rgba(255, 255, 255, 0.92) 100%
+  );
+}
+
+/* 3D Liquid Glass Cards & Panels — Crisp Translucent Glass (no muddy fog) */
+body.liquid-fx-on .glass-card,
+body.liquid-fx-on .subject-rect-card,
+body.liquid-fx-on .study-cta-card,
+body.liquid-fx-on .chapter-row-btn,
+body.liquid-fx-on .kpi-tile,
+body.liquid-fx-on .exp-box {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.015) 55%, rgba(255, 255, 255, 0.035) 100%);
+  backdrop-filter: url(#lg-card-lens) blur(5px) saturate(165%);
+  -webkit-backdrop-filter: blur(8px) saturate(165%);
+  box-shadow:
+    0 18px 40px rgba(0, 0, 0, 0.36),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.30),
+    inset 0 -1.5px 3px rgba(255, 255, 255, 0.10);
+}
+html:not(.dark) body.liquid-fx-on .glass-card,
+html:not(.dark) body.liquid-fx-on .subject-rect-card,
+html:not(.dark) body.liquid-fx-on .study-cta-card,
+html:not(.dark) body.liquid-fx-on .chapter-row-btn,
+html:not(.dark) body.liquid-fx-on .kpi-tile {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.10) 55%, rgba(255, 255, 255, 0.20) 100%);
+  box-shadow:
+    0 14px 34px rgba(15, 28, 64, 0.10),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.92),
+    inset 0 -1.5px 3px rgba(255, 255, 255, 0.55);
+}
+
+/* 3D Crystal Water-Drop Buttons — Mostly Transparent with Concentrated Specular Rim */
+body.liquid-fx-on .ios-btn,
+body.liquid-fx-on .glass-pill-btn,
+body.liquid-fx-on .account-pill-btn,
+body.liquid-fx-on .chip,
+body.liquid-fx-on .opt-btn {
+  background:
+    radial-gradient(110% 55% at 28% 8%, rgba(255, 255, 255, 0.20), transparent 46%),
+    rgba(255, 255, 255, 0.032);
+  backdrop-filter: url(#lg-capsule-lens) saturate(175%) brightness(1.06);
+  -webkit-backdrop-filter: blur(2px) saturate(175%);
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.28),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.62),
+    inset 1.5px 0 2px rgba(255, 255, 255, 0.26),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.28),
+    inset 0 -3px 5px rgba(0, 0, 0, 0.16);
+  transition:
+    transform 300ms cubic-bezier(0.22, 1.32, 0.36, 1),
+    box-shadow 260ms ease,
+    border-color 220ms ease;
+}
+html:not(.dark) body.liquid-fx-on .ios-btn:not(.ios-btn-primary):not(.ios-btn-danger),
+html:not(.dark) body.liquid-fx-on .glass-pill-btn,
+html:not(.dark) body.liquid-fx-on .account-pill-btn,
+html:not(.dark) body.liquid-fx-on .chip:not(.active),
+html:not(.dark) body.liquid-fx-on .opt-btn:not(.selected):not(.correct):not(.wrong) {
+  background:
+    radial-gradient(110% 55% at 28% 8%, rgba(255, 255, 255, 0.56), transparent 50%),
+    rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 8px 20px rgba(10, 35, 80, 0.10),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.98),
+    inset 1.5px 0 2px rgba(255, 255, 255, 0.65),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.78),
+    inset 0 -3px 5px rgba(10, 40, 95, 0.06);
+}
+
+/* Primary, Danger, Chip Active, Option State — Transparent Tinted Center + Luminous Colored Rim */
+body.liquid-fx-on .ios-btn-primary,
+html:not(.dark) body.liquid-fx-on .ios-btn-primary {
+  color: #ffffff;
+  background:
+    radial-gradient(100% 85% at 50% 50%, rgba(10, 132, 255, 0.34) 0%, rgba(0, 112, 245, 0.58) 88%, rgba(10, 132, 255, 0.72) 100%);
+  box-shadow:
+    0 10px 26px rgba(10, 132, 255, 0.32),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.78),
+    inset 0 -1.5px 3px rgba(140, 220, 255, 0.45);
+}
+body.liquid-fx-on .ios-btn-danger,
+html:not(.dark) body.liquid-fx-on .ios-btn-danger,
+body.liquid-fx-on .ios-btn.ios-btn-exam-red,
+html:not(.dark) body.liquid-fx-on .ios-btn.ios-btn-exam-red {
+  color: #ffffff;
+  background:
+    radial-gradient(100% 85% at 50% 50%, rgba(255, 69, 58, 0.34) 0%, rgba(220, 38, 38, 0.64) 90%);
+  box-shadow:
+    0 10px 26px rgba(255, 69, 58, 0.34),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.68),
+    inset 0 -1.5px 2px rgba(255, 160, 160, 0.40);
+}
+body.liquid-fx-on .chip.active,
+html:not(.dark) body.liquid-fx-on .chip.active {
+  color: #ffffff;
+  background:
+    radial-gradient(100% 85% at 50% 50%, rgba(10, 132, 255, 0.36) 0%, rgba(10, 132, 255, 0.62) 92%);
+  box-shadow:
+    0 8px 20px rgba(10, 132, 255, 0.28),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.74),
+    inset 0 -1.5px 2px rgba(140, 220, 255, 0.38);
+}
+body.liquid-fx-on .opt-btn.selected {
+  border-color: rgba(80, 175, 255, 0.72);
+  background: radial-gradient(100% 85% at 50% 50%, rgba(10, 132, 255, 0.14) 0%, rgba(10, 132, 255, 0.28) 100%);
+  box-shadow: 0 10px 24px rgba(10, 132, 255, 0.24), inset 0 1.5px 2px rgba(255, 255, 255, 0.68);
+}
+body.liquid-fx-on .opt-btn.correct {
+  border-color: rgba(48, 209, 88, 0.72);
+  background: radial-gradient(100% 85% at 50% 50%, rgba(48, 209, 88, 0.14) 0%, rgba(48, 209, 88, 0.28) 100%);
+  box-shadow: 0 10px 24px rgba(48, 209, 88, 0.24), inset 0 1.5px 2px rgba(255, 255, 255, 0.66);
+}
+body.liquid-fx-on .opt-btn.wrong {
+  border-color: rgba(255, 69, 58, 0.72);
+  background: radial-gradient(100% 85% at 50% 50%, rgba(255, 69, 58, 0.14) 0%, rgba(255, 69, 58, 0.28) 100%);
+  box-shadow: 0 10px 24px rgba(255, 69, 58, 0.22), inset 0 1.5px 2px rgba(255, 255, 255, 0.60);
+}
+body.liquid-fx-on .flag-btn.flagged {
+  border-color: rgba(255, 159, 10, 0.68);
+  background: radial-gradient(100% 85% at 50% 50%, rgba(255, 159, 10, 0.14) 0%, rgba(255, 159, 10, 0.28) 100%);
+  color: var(--warn);
+}
+body.liquid-fx-on .nav-cell.ans {
+  background: radial-gradient(circle at 50% 50%, rgba(10, 132, 255, 0.14), rgba(10, 132, 255, 0.34) 85%);
+  border-color: rgba(10, 132, 255, 0.68);
+}
+body.liquid-fx-on .nav-cell.ok {
+  background: radial-gradient(circle at 50% 50%, rgba(48, 209, 88, 0.14), rgba(48, 209, 88, 0.34) 85%);
+  border-color: rgba(48, 209, 88, 0.68);
+  color: var(--ok);
+}
+body.liquid-fx-on .nav-cell.bad {
+  background: radial-gradient(circle at 50% 50%, rgba(255, 69, 58, 0.14), rgba(255, 69, 58, 0.34) 85%);
+  border-color: rgba(255, 69, 58, 0.68);
+  color: var(--bad);
+}
+body.liquid-fx-on .nav-cell.flagged {
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28), inset 0 1.5px 2px rgba(255, 255, 255, 0.66), inset 0 -3px 0 var(--warn);
+}
+
+/* Perfectly Round Crystal Dew-Drop Buttons & Map Cells */
+body.liquid-fx-on .icon-glass-btn,
+body.liquid-fx-on .nav-cell {
+  border-radius: 50% !important;
+  aspect-ratio: 1 / 1;
+  background:
+    radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.02) 52%, rgba(255, 255, 255, 0.08) 100%);
+  backdrop-filter: url(#lg-droplet-lens) saturate(185%) brightness(1.07);
+  -webkit-backdrop-filter: blur(2px) saturate(185%);
+  box-shadow:
+    0 8px 20px rgba(0, 0, 0, 0.28),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.78),
+    inset 1.5px 0 2px rgba(255, 255, 255, 0.32),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.34),
+    inset 0 -3px 5px rgba(0, 0, 0, 0.18);
+  transition: transform 280ms cubic-bezier(0.22, 1.32, 0.36, 1), box-shadow 220ms ease;
+}
+body.liquid-fx-on .nav-cell {
+  width: 38px;
+  height: 38px;
+  justify-self: center;
+}
+body.liquid-fx-on .opt-letter {
+  border-radius: 50% !important;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 1.5px rgba(255, 255, 255, 0.52), inset 0 -1px 1.5px rgba(0, 0, 0, 0.18);
+}
+html:not(.dark) body.liquid-fx-on .icon-glass-btn,
+html:not(.dark) body.liquid-fx-on .nav-cell:not(.ans):not(.ok):not(.bad) {
+  background:
+    radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.08) 54%, rgba(255, 255, 255, 0.24) 100%);
+  box-shadow:
+    0 8px 18px rgba(10, 35, 80, 0.10),
+    inset 0 1.5px 2px rgba(255, 255, 255, 1),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.72),
+    inset 0 -3px 5px rgba(10, 40, 95, 0.07);
+}
+
+/* Hover Swell & Liquid Drop Press/Select Physics */
+@media (hover: hover) and (pointer: fine) {
+  body.liquid-fx-on .ios-btn:hover:not(:disabled),
+  body.liquid-fx-on .glass-pill-btn:hover,
+  body.liquid-fx-on .icon-glass-btn:hover,
+  body.liquid-fx-on .account-pill-btn:hover,
+  body.liquid-fx-on .chip:hover,
+  body.liquid-fx-on .nav-cell:hover,
+  body.liquid-fx-on .opt-btn:hover:not(:disabled) {
+    transform: translate3d(0, -1.5px, 0) scale3d(1.026, 1.032, 1);
+    box-shadow:
+      0 14px 32px rgba(0, 0, 0, 0.40),
+      inset 0 2.5px 4px rgba(255, 255, 255, 0.74),
+      inset 0 -3px 7px rgba(0, 0, 0, 0.28),
+      inset 0 -1px 2px rgba(120, 220, 255, 0.34);
+  }
+}
+
+body.liquid-fx-on .ios-btn:active:not(:disabled),
+body.liquid-fx-on .glass-pill-btn:active,
+body.liquid-fx-on .icon-glass-btn:active,
+body.liquid-fx-on .account-pill-btn:active,
+body.liquid-fx-on .chip:active,
+body.liquid-fx-on .nav-cell:active,
+body.liquid-fx-on .opt-btn:active:not(:disabled),
+body.liquid-fx-on .ios-btn.is-pressing,
+body.liquid-fx-on .opt-btn.is-pressing {
+  transform: scale3d(1.055, 0.935, 1) !important;
+  transition: transform 110ms cubic-bezier(0.22, 1.35, 0.36, 1) !important;
+}
+
+body.liquid-fx-on .opt-btn.selected,
+body.liquid-fx-on .opt-btn.correct,
+body.liquid-fx-on .opt-btn.wrong,
+body.liquid-fx-on .chip.active,
+body.liquid-fx-on .nav-cell.cur {
+  animation: liquidDropBounce 360ms cubic-bezier(0.22, 1.32, 0.36, 1);
+}
+
+/* ==========================================================
+   REAL OPTICAL LOUPE SLIDER (Segmented Control + Draggable Thumb)
+   ========================================================== */
+body.liquid-fx-on .segmented-control {
+  overflow: visible;
+  background: rgba(255, 255, 255, 0.03);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.36),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.10);
+}
+html:not(.dark) body.liquid-fx-on .segmented-control {
+  background: rgba(15, 25, 45, 0.045);
+  border-color: rgba(15, 25, 45, 0.10);
+  box-shadow:
+    inset 0 2px 5px rgba(10, 35, 80, 0.08),
+    0 4px 14px rgba(10, 35, 80, 0.04);
+}
+
+body.liquid-fx-on .seg-btn {
+  z-index: 1;
+  transform: none;
+  transition: color 220ms ease;
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    #000 0px,
+    #000 var(--btn-loupe-l, 0px),
+    transparent var(--btn-loupe-l, 0px),
+    transparent var(--btn-loupe-r, 0px),
+    #000 var(--btn-loupe-r, 0px),
+    #000 100%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    #000 0px,
+    #000 var(--btn-loupe-l, 0px),
+    transparent var(--btn-loupe-l, 0px),
+    transparent var(--btn-loupe-r, 0px),
+    #000 var(--btn-loupe-r, 0px),
+    #000 100%
+  );
+}
+body.liquid-fx-on .seg-btn.active {
+  color: #ffffff;
+  transform: none;
+}
+html:not(.dark) body.liquid-fx-on .seg-btn.active {
+  color: #0b1628;
+}
+
+/* Layer 2: Crystal-Clear 3D Water-Drop Loupe Lens with dynamic 1.18x text magnification */
+body.liquid-fx-on .seg-thumb {
+  z-index: 2;
+  top: 1px;
+  bottom: 1px;
+  overflow: hidden;
+  background:
+    radial-gradient(110% 55% at 28% 8%, rgba(255, 255, 255, 0.22), transparent 46%),
+    rgba(255, 255, 255, 0.032);
+  backdrop-filter: url(#lg-capsule-lens) saturate(175%) brightness(1.06);
+  -webkit-backdrop-filter: blur(2px) saturate(175%);
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.30),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.68),
+    inset 1.5px 0 2px rgba(255, 255, 255, 0.26),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.30),
+    inset 0 -3px 5px rgba(0, 0, 0, 0.16);
+  transition: box-shadow 240ms ease;
+}
+.seg-loupe-track {
+  display: none;
+}
+body.liquid-fx-on .seg-loupe-track {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  will-change: transform;
+}
+body.liquid-fx-on .seg-loupe-item {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #ffffff;
+  transform: scale3d(1.18, 1.18, 1);
+  transform-origin: center center;
+  white-space: nowrap;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.32);
+}
+html:not(.dark) body.liquid-fx-on .seg-loupe-item {
+  color: #0b1628;
+  text-shadow: 0 1px 4px rgba(255, 255, 255, 0.65);
+}
+html:not(.dark) body.liquid-fx-on .seg-thumb {
+  background:
+    radial-gradient(110% 55% at 28% 8%, rgba(255, 255, 255, 0.56), transparent 50%),
+    rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 8px 20px rgba(10, 35, 80, 0.11),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.98),
+    inset 1.5px 0 2px rgba(255, 255, 255, 0.65),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.78),
+    inset 0 -3px 5px rgba(10, 40, 95, 0.06);
+}
+
+body.liquid-fx-on .seg-thumb.is-droplet-glide {
+  animation: dropletGlide 380ms cubic-bezier(0.22, 1.22, 0.36, 1);
+}
+
+body.liquid-fx-on .segmented-control.is-dragging-droplet .seg-thumb {
+  box-shadow:
+    0 14px 32px rgba(0, 0, 0, 0.42),
+    inset 0 2.5px 4px rgba(255, 255, 255, 0.92),
+    inset 0 -3px 7px rgba(0, 0, 0, 0.26);
+}
+
+/* 3D Crystal-Clear Water-Drop Toggle Knob (matching iOS 26 green glass pill) */
+body.liquid-fx-on .ios-switch::after {
+  top: 1px;
+  left: 1px;
+  width: 28px;
+  height: 28px;
+  background:
+    radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.14) 52%, rgba(255, 255, 255, 0.36) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  backdrop-filter: url(#lg-droplet-lens) saturate(185%) brightness(1.08);
+  -webkit-backdrop-filter: blur(2px) saturate(180%);
+  box-shadow:
+    0 6px 14px rgba(0, 0, 0, 0.36),
+    inset 0 2px 3px rgba(255, 255, 255, 0.92),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.24);
+  transition: transform 380ms cubic-bezier(0.22, 1.32, 0.36, 1), width 220ms ease;
+}
+body.liquid-fx-on .ios-switch-row:not(.locked):active .ios-switch::after {
+  width: 34px;
+}
+body.liquid-fx-on .ios-switch-row input:checked + .ios-switch::after {
+  transform: translateX(22px);
+}
+body.liquid-fx-on .ios-switch-row:not(.locked):active input:checked + .ios-switch::after {
+  transform: translateX(16px);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ambient-orb { animation: none !important; }
   .hero-morph-layer { display: none !important; }
