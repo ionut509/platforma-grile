@@ -4254,8 +4254,6 @@
   }
 
   function openKpiModal(type, launchElement) {
-    const cardSnap = captureCardShellMorph(launchElement);
-    activeKpiOriginType = type;
     const s = getSubject();
     const sp = getSubjProgress(s.key);
     const masteredSet = new Set(sp.masteredIds);
@@ -4363,56 +4361,17 @@
       modalEl.style.removeProperty('transform');
       modalEl.style.removeProperty('opacity');
     }
-    openBackdrop(backdrop);
-    if (cardSnap) {
-      if (modalEl) {
-        modalEl.style.transition = 'none';
-        modalEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
-        modalEl.style.opacity = '1';
-        void modalEl.offsetWidth;
-        if (!playCardShellMorph(cardSnap, modalEl, { duration: 225, modalSurface: true })) {
-          modalEl.style.removeProperty('transition');
-          modalEl.style.removeProperty('transform');
-          modalEl.style.removeProperty('opacity');
-        }
-      }
-    } else {
-      cascadeBubbles($('kpi-modal-body'), '.kpi-item-card, .kpi-empty-state');
-    }
+    openBackdrop(backdrop, launchElement);
+    cascadeBubbles($('kpi-modal-body'), '.kpi-item-card, .kpi-empty-state');
   }
 
   function closeKpiModal(instant) {
     const backdrop = $('kpi-backdrop');
     const modalEl = backdrop ? backdrop.querySelector('.glass-modal') : null;
-    const originType = activeKpiOriginType;
-    activeKpiOriginType = null;
-    if (!backdrop || backdrop.classList.contains('hidden') || instant === true || prefersReducedMotion()) {
-      if (modalEl) {
-        modalEl.style.removeProperty('transition');
-        modalEl.style.removeProperty('opacity');
-      }
-      closeBackdrop(backdrop, instant);
-      return;
-    }
-    const originTile = originType && appState.view === 'subject'
-      ? document.querySelector('#subj-progress-area [data-kpi="' + CSS.escape(originType) + '"]')
-      : null;
-    const modalSnap = originTile && modalEl && !(subjectHeroLayer && activeHeroTarget === modalEl)
-      ? captureCardShellMorph(modalEl)
-      : null;
-    if (modalSnap && originTile) {
-      modalEl.style.transition = 'none';
-      modalEl.style.opacity = '0';
-      closeBackdrop(backdrop);
-      setTimeout(() => {
-        if (!backdrop.classList.contains('is-open')) {
-          modalEl.style.removeProperty('transition');
-          modalEl.style.removeProperty('transform');
-          modalEl.style.removeProperty('opacity');
-        }
-      }, 240);
-      playCardShellMorph(modalSnap, originTile, { reverse: true, duration: 215, modalSurface: true });
-      return;
+    if (modalEl) {
+      modalEl.style.removeProperty('transition');
+      modalEl.style.removeProperty('transform');
+      modalEl.style.removeProperty('opacity');
     }
     closeBackdrop(backdrop, instant);
   }
