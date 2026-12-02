@@ -2893,7 +2893,7 @@
     let startX = 0, startY = 0, lastX = 0, lastT = 0, vx = 0, dx = 0;
     let pendingCurX = 0, moveRaf = 0, suppressClickRaf = 0;
     let tracking = false, axis = null, animating = false, activePointerId = null;
-    let suppressClick = false, startedOnInteractive = false;
+    let suppressMouseDragClick = false, startedOnInteractive = false, isTouchDrag = false;
     let exitTimer = null, enterTimer = null, snapTimer = null;
     const blockedPointers = new Set();
     let codeTouchLocked = false;
@@ -2914,7 +2914,7 @@
         cancelAnimationFrame(suppressClickRaf);
         suppressClickRaf = 0;
       }
-      suppressClick = false;
+      suppressMouseDragClick = false;
     }
 
     function resetCardStyle() {
@@ -2932,6 +2932,7 @@
     }
 
     function animateStep(dir, swapCallback, startDx) {
+      clearSuppressClick();
       if (snapTimer) { clearTimeout(snapTimer); snapTimer = null; }
       if (prefersReducedMotion()) { swapCallback(); resetCardStyle(); return; }
       if (animating) {
@@ -2999,7 +3000,7 @@
     }
 
     stageEl.addEventListener('click', (e) => {
-      if (suppressClick) {
+      if (suppressMouseDragClick) {
         e.preventDefault();
         e.stopPropagation();
         clearSuppressClick();
@@ -3007,6 +3008,7 @@
     }, true);
 
     stageEl.addEventListener('touchstart', (e) => {
+      clearSuppressClick();
       if (isInsideScrollableCode(e.target)) {
         codeTouchLocked = true;
         if (tracking) {
@@ -3015,7 +3017,6 @@
           activePointerId = null;
           isSwipeActive = false;
           axis = null;
-          clearSuppressClick();
           resetCardStyle();
         }
       }
@@ -3034,7 +3035,7 @@
       const curY = e.clientY - startY;
 
       if (!axis) {
-        const xLock = startedOnInteractive ? 18 : 12;
+        const xLock = startedOnInteractive ? 20 : 12;
         if (Math.abs(curX) < xLock && Math.abs(curY) < 10) return;
         if (Math.abs(curX) >= xLock && Math.abs(curX) > Math.abs(curY) * 1.35) {
           axis = 'x';
@@ -3050,7 +3051,7 @@
         } else {
           return;
         }
-        suppressClick = true;
+        if (!isTouchDrag) suppressMouseDragClick = true;
         isSwipeActive = true;
         cardEl.classList.add('is-swiping');
       }
@@ -3094,14 +3095,18 @@
         const threshold = Math.min(68, stageW * 0.17);
         const flick = Math.abs(vx) > 0.36 && Math.abs(dx) > 18 && ((dir > 0 && vx < 0) || (dir < 0 && vx > 0));
 
-        suppressClickRaf = requestAnimationFrame(() => {
-          suppressClickRaf = 0;
-          suppressClick = false;
-        });
-
         if ((Math.abs(dx) > threshold || flick) && allowed) {
+          clearSuppressClick();
           animateStep(dir, () => onMoveFn(dir), dx);
         } else {
+          if (!isTouchDrag) {
+            suppressClickRaf = requestAnimationFrame(() => {
+              suppressClickRaf = 0;
+              suppressMouseDragClick = false;
+            });
+          } else {
+            clearSuppressClick();
+          }
           setGlow(0, 0);
           cardEl.classList.remove('is-swiping');
           cardEl.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease';
@@ -3134,6 +3139,7 @@
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
 
+      isTouchDrag = e.pointerType === 'touch';
       startedOnInteractive = Boolean(e.target && e.target.closest && e.target.closest('button, a, .opt-btn, input, textarea'));
       activePointerId = e.pointerId;
       startX = e.clientX;
