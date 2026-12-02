@@ -261,7 +261,7 @@ html.dark .orb-3 { opacity: 0.11; }
   transition: opacity 0.26s ease;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .glass-card:hover::after,
   .glass-pill-btn:hover::after,
   .icon-glass-btn:hover::after,
@@ -420,7 +420,7 @@ html.dark .topbar.glass-nav {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .glass-pill-btn:hover,
   .icon-glass-btn:hover,
   .account-pill-btn:hover {
@@ -640,7 +640,7 @@ html:not(.dark) .glass-card {
   transform: scale(var(--scroll-scale, 1));
   transition: transform 0.28s var(--spring-liquid), opacity 0.22s ease, box-shadow 0.25s ease;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .subject-rect-card:hover {
     transform: translateY(-3px) scale(1.012);
     box-shadow: 0 28px 66px rgba(0, 0, 0, 0.72), 0 8px 24px rgba(10, 132, 255, 0.14);
@@ -697,7 +697,7 @@ html:not(.dark) .subj-icon-lg {
   background: linear-gradient(160deg, rgba(255, 255, 255, 0.38) 0%, rgba(255, 255, 255, 0) 52%);
   pointer-events: none;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .subject-rect-card:hover .subj-icon-box {
     transform: scale(1.06) rotate(-2deg);
   }
@@ -722,7 +722,7 @@ html:not(.dark) .subj-icon-lg {
 }
 .meta-pills { display: flex; flex-wrap: wrap; gap: 7px; }
 .chevron { color: var(--text-secondary); flex-shrink: 0; transition: transform 0.28s var(--spring-bouncy); }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .subject-rect-card:hover .chevron,
   .study-cta-card:hover .chevron {
     transform: translateX(4px);
@@ -802,7 +802,7 @@ html:not(.dark) .ios-progress-track {
   cursor: pointer;
   transition: transform 0.28s var(--spring-bouncy), background 0.2s ease, box-shadow 0.2s ease;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .kpi-tile-interactive:hover {
     background: var(--glass-hover-bg);
     transform: translateY(-2px);
@@ -899,7 +899,7 @@ html:not(.dark) .ios-progress-track {
   justify-content: space-between;
   gap: 14px;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .study-cta-card:hover {
     transform: translateY(-2.5px) scale(1.008);
   }
@@ -1009,7 +1009,7 @@ html:not(.dark) .seg-thumb {
   overflow: hidden;
   transition: transform 0.3s var(--spring-bouncy), background 0.22s ease, box-shadow 0.24s ease;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .chip:hover:not(.active) {
     background: var(--glass-hover-bg);
     transform: translateY(-1.5px) scale(1.02);
@@ -1126,7 +1126,7 @@ html:not(.dark) .ios-switch::after {
   overflow: hidden;
   transition: transform 0.34s var(--spring-bouncy), box-shadow 240ms ease, border-color 240ms ease, filter 0.2s ease, background-color 240ms ease;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .ios-btn:hover:not(:disabled) {
     transform: translateY(-2px) scale(1.018);
   }
@@ -1147,7 +1147,7 @@ html:not(.dark) .ios-switch::after {
 html:not(.dark) .ios-btn-primary {
   box-shadow: 0 4px 14px rgba(0, 122, 255, 0.24), 0 1px 3px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .ios-btn-primary:hover:not(:disabled) {
     box-shadow: 0 14px 36px rgba(10, 132, 255, 0.50), inset 0 1px 0 rgba(255, 255, 255, 0.60);
   }
@@ -1165,7 +1165,7 @@ html:not(.dark) .ios-btn-primary {
 html:not(.dark) .ios-btn-exam-red {
   box-shadow: 0 4px 14px rgba(255, 59, 48, 0.24), 0 1px 3px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.48);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .ios-btn-exam-red:hover:not(:disabled) {
     box-shadow: 0 16px 38px rgba(255, 59, 48, 0.54), inset 0 1px 0 rgba(255, 255, 255, 0.64);
   }
@@ -1192,7 +1192,7 @@ html:not(.dark) .ios-btn-exam-red {
   box-shadow: var(--shadow-capsule);
   color: var(--text);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .ios-btn-ghost:hover:not(:disabled) {
     background: var(--glass-hover-bg);
   }
@@ -1219,7 +1219,7 @@ html:not(.dark) .ios-btn-exam-red {
   overflow: hidden;
   transition: transform 0.3s var(--spring-liquid), background 0.18s ease, box-shadow 0.22s ease;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .chapter-row-btn:hover {
     background: var(--glass-hover-bg);
     transform: translateY(-2px) scale(1.006);
@@ -1495,6 +1495,9 @@ code::-webkit-scrollbar {
   flex-direction: column;
   gap: 10px;
 }
+.swipe-stage .opt-btn {
+  touch-action: pan-y;
+}
 .opt-btn {
   width: 100%;
   min-height: 50px;
@@ -1518,7 +1521,7 @@ code::-webkit-scrollbar {
   overflow: hidden;
   transition: transform 0.3s var(--spring-bouncy), background 0.18s ease, box-shadow 0.22s ease;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .opt-btn:hover:not(:disabled) {
     background: var(--glass-hover-bg);
     transform: translateY(-1.5px) scale(1.006);
@@ -1802,7 +1805,7 @@ html:not(.dark) .opt-letter {
   overflow: hidden;
   transition: transform 0.28s var(--spring-liquid), background 0.16s ease;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .run-card:hover {
     background: var(--glass-hover-bg);
     transform: translateY(-1.5px);
@@ -2256,7 +2259,7 @@ html.dark .exam-exit-modal {
   min-height: 46px;
   gap: 10px;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .ios-btn-google:hover:not(:disabled) {
     background: var(--glass-hover-bg);
   }

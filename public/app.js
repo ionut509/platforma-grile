@@ -2331,6 +2331,7 @@
     const locked = ses.mode === 'practice' && item.selectedIdx !== null;
 
     if (!sameQuestion) {
+      appState.quizSwipe?.reset();
       $('q-text').textContent = q.enunt;
       const codeEl = $('q-code');
       if (q.code) {
@@ -2829,6 +2830,7 @@
     const sameCard = optsEl._qRef === q && optsEl.children.length === q.options.length;
 
     if (!sameCard) {
+      appState.studySwipe?.reset();
       $('st-q-num').textContent = '#' + q.id + ' · ' + q.category;
       $('st-q-src').textContent = q.source;
       $('st-q-text').textContent = q.enunt;
@@ -2956,8 +2958,6 @@
     let tracking = false, axis = null, animating = false, activePointerId = null;
     let suppressMouseDragClick = false, startedOnInteractive = false, isTouchDrag = false;
     let exitTimer = null, enterTimer = null, snapTimer = null;
-    const blockedPointers = new Set();
-    let codeTouchLocked = false;
 
     function isInsideScrollableCode(target) {
       const codeEl = target && target.closest ? target.closest('pre, .code-box, .code-block') : null;
@@ -2992,53 +2992,71 @@
       window.removeEventListener('pointercancel', finishPointer);
     }
 
-    function animateStep(dir, swapCallback, startDx) {
+    function resetSwipeState() {
+      cleanupDragListeners();
+      if (moveRaf) {
+        cancelAnimationFrame(moveRaf);
+        moveRaf = 0;
+      }
+      if (snapTimer) {
+        clearTimeout(snapTimer);
+        snapTimer = null;
+      }
       clearSuppressClick();
-      if (snapTimer) { clearTimeout(snapTimer); snapTimer = null; }
+      tracking = false;
+      isSwipeActive = false;
+      activePointerId = null;
+      startedOnInteractive = false;
+      isTouchDrag = false;
+      axis = null;
+      dx = 0;
+      vx = 0;
+      pendingCurX = 0;
+      cardEl.classList.remove('is-swiping');
+      setGlow(0, 0);
+    }
+
+    function animateStep(dir, swapCallback, startDx) {
+      resetSwipeState();
       if (prefersReducedMotion()) { swapCallback(); resetCardStyle(); return; }
       if (animating) {
         if (exitTimer) { clearTimeout(exitTimer); exitTimer = null; }
         if (enterTimer) { clearTimeout(enterTimer); enterTimer = null; }
         animating = false;
         swapCallback();
-        clearSuppressClick();
         resetCardStyle();
         return;
       }
 
       animating = true;
-      isSwipeActive = false;
-      cardEl.classList.remove('is-swiping');
-      setGlow(0, 0);
-
       const curDx = typeof startDx === 'number' ? startDx : 0;
-      const exitX = Math.abs(curDx) > 20 ? (curDx - dir * 96) : (-dir * 52);
-      const exitDur = Math.abs(curDx) > 20 ? 95 : 90;
+      const exitX = Math.abs(curDx) > 20 ? (curDx - dir * 88) : (-dir * 46);
+      const exitDur = Math.abs(curDx) > 20 ? 75 : 70;
 
       cardEl.style.transition = 'transform ' + exitDur + 'ms cubic-bezier(0.32, 0.72, 0, 1), opacity ' + exitDur + 'ms ease';
-      cardEl.style.transform = 'translate3d(' + exitX.toFixed(1) + 'px, 0, 0) scale(0.978)';
+      cardEl.style.transform = 'translate3d(' + exitX.toFixed(1) + 'px, 0, 0) scale(0.98)';
       cardEl.style.opacity = '0';
 
       exitTimer = setTimeout(() => {
         exitTimer = null;
         swapCallback();
-        clearSuppressClick();
+        resetSwipeState();
         if (document.activeElement && cardEl.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
           document.activeElement.blur();
         }
         cardEl.style.transition = 'none';
-        cardEl.style.transform = 'translate3d(' + (dir * 34) + 'px, 0, 0) scale(0.974)';
-        cardEl.style.opacity = '0.22';
+        cardEl.style.transform = 'translate3d(' + (dir * 28) + 'px, 0, 0) scale(0.98)';
+        cardEl.style.opacity = '0.25';
         void cardEl.offsetWidth;
-        cardEl.style.transition = 'transform 225ms cubic-bezier(0.2, 1.12, 0.34, 1), opacity 175ms ease-out';
+        cardEl.style.transition = 'transform 165ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease-out';
         cardEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
         cardEl.style.opacity = '1';
         enterTimer = setTimeout(() => {
           enterTimer = null;
           resetCardStyle();
           animating = false;
-        }, 235);
-      }, exitDur - 8);
+        }, 170);
+      }, exitDur - 6);
     }
 
     function paintDrag() {
@@ -3068,29 +3086,7 @@
       }
     }, true);
 
-    stageEl.addEventListener('touchstart', (e) => {
-      clearSuppressClick();
-      if (isInsideScrollableCode(e.target)) {
-        codeTouchLocked = true;
-        if (tracking) {
-          cleanupDragListeners();
-          tracking = false;
-          activePointerId = null;
-          isSwipeActive = false;
-          axis = null;
-          resetCardStyle();
-        }
-      }
-    }, { passive: true });
-
-    function releaseCodeTouchLock(e) {
-      if (!e.touches || e.touches.length === 0) codeTouchLocked = false;
-    }
-    stageEl.addEventListener('touchend', releaseCodeTouchLock, { passive: true });
-    stageEl.addEventListener('touchcancel', releaseCodeTouchLock, { passive: true });
-
     function onPointerMove(e) {
-      if (blockedPointers.has(e.pointerId) || codeTouchLocked) return;
       if (!tracking || e.pointerId !== activePointerId) return;
       const curX = e.clientX - startX;
       const curY = e.clientY - startY;
@@ -3101,13 +3097,7 @@
         if (Math.abs(curX) >= xLock && Math.abs(curX) > Math.abs(curY) * 1.35) {
           axis = 'x';
         } else if (Math.abs(curY) >= 10) {
-          axis = 'y';
-          cleanupDragListeners();
-          tracking = false;
-          activePointerId = null;
-          isSwipeActive = false;
-          axis = null;
-          resetCardStyle();
+          resetSwipeState();
           return;
         } else {
           return;
@@ -3116,8 +3106,6 @@
         isSwipeActive = true;
         cardEl.classList.add('is-swiping');
       }
-
-      if (e.cancelable) e.preventDefault();
 
       const now = performance.now();
       const dt = Math.max(1, now - lastT);
@@ -3133,70 +3121,48 @@
     }
 
     function finishPointer(e) {
-      if (e && blockedPointers.has(e.pointerId)) {
-        blockedPointers.delete(e.pointerId);
-        return;
-      }
       if (!tracking || (e && e.pointerId !== activePointerId)) return;
-      cleanupDragListeners();
-      tracking = false;
-      isSwipeActive = false;
-      if (moveRaf) {
-        cancelAnimationFrame(moveRaf);
-        moveRaf = 0;
-      }
-      activePointerId = null;
+      const dragAxis = axis;
+      const finalCurX = pendingCurX;
+      const finalVx = vx;
+      const wasTouch = isTouchDrag;
+      resetSwipeState();
 
-      if (axis === 'x') {
-        const finalCurX = pendingCurX;
+      if (dragAxis === 'x') {
         const dir = finalCurX < 0 ? 1 : -1;
         const allowed = canMoveFn(dir);
-        dx = allowed ? finalCurX : Math.sign(finalCurX) * (1 - 1 / (1 + Math.abs(finalCurX) / 95)) * 52;
+        const clampedDx = allowed ? finalCurX : Math.sign(finalCurX) * (1 - 1 / (1 + Math.abs(finalCurX) / 95)) * 52;
         const stageW = stageEl.clientWidth || 360;
         const threshold = Math.min(68, stageW * 0.17);
-        const flick = Math.abs(vx) > 0.36 && Math.abs(dx) > 18 && ((dir > 0 && vx < 0) || (dir < 0 && vx > 0));
+        const flick = Math.abs(finalVx) > 0.36 && Math.abs(clampedDx) > 18 && ((dir > 0 && finalVx < 0) || (dir < 0 && finalVx > 0));
 
-        if ((Math.abs(dx) > threshold || flick) && allowed) {
-          clearSuppressClick();
-          animateStep(dir, () => onMoveFn(dir), dx);
+        if ((Math.abs(clampedDx) > threshold || flick) && allowed) {
+          animateStep(dir, () => onMoveFn(dir), clampedDx);
         } else {
-          if (!isTouchDrag) {
+          if (!wasTouch) {
+            suppressMouseDragClick = true;
             suppressClickRaf = requestAnimationFrame(() => {
               suppressClickRaf = 0;
               suppressMouseDragClick = false;
             });
-          } else {
-            clearSuppressClick();
           }
-          setGlow(0, 0);
-          cardEl.classList.remove('is-swiping');
-          cardEl.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease';
+          cardEl.style.transition = 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease';
           cardEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
           cardEl.style.opacity = '1';
-          if (snapTimer) clearTimeout(snapTimer);
           snapTimer = setTimeout(() => {
             snapTimer = null;
             resetCardStyle();
-          }, 230);
+          }, 210);
         }
-      } else {
-        clearSuppressClick();
       }
-
-      dx = 0;
-      vx = 0;
-      pendingCurX = 0;
-      axis = null;
     }
 
     stageEl.addEventListener('pointerdown', (e) => {
-      clearSuppressClick();
+      if (tracking) resetSwipeState();
+      else clearSuppressClick();
       if (snapTimer) { clearTimeout(snapTimer); snapTimer = null; }
-      if (isInsideScrollableCode(e.target) || codeTouchLocked) {
-        blockedPointers.add(e.pointerId);
-        return;
-      }
-      if (animating || tracking) return;
+      if (isInsideScrollableCode(e.target)) return;
+      if (animating || e.isPrimary === false) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
 
@@ -3212,12 +3178,12 @@
       pendingCurX = 0;
       axis = null;
       tracking = true;
-      window.addEventListener('pointermove', onPointerMove, { passive: false });
+      window.addEventListener('pointermove', onPointerMove, { passive: true });
       window.addEventListener('pointerup', finishPointer, { passive: true });
       window.addEventListener('pointercancel', finishPointer, { passive: true });
     }, { passive: true });
 
-    return { animateStep };
+    return { animateStep, reset: resetSwipeState };
   }
 
   // ---------------- SHEETS & MODALS ----------------
