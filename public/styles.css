@@ -2085,12 +2085,28 @@ html:not(.dark) .hero-morph-shell {
   border-color: rgba(255, 255, 255, 0.85);
 }
 .hero-morph-shell.hero-morph-shell-modal {
-  background: rgba(248, 250, 255, 0.92);
-  backdrop-filter: blur(28px) saturate(190%);
-  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  background: var(--glass-strong-bg);
+  backdrop-filter: blur(22px) saturate(185%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
 }
-html.dark .hero-morph-shell.hero-morph-shell-modal {
-  background: rgba(16, 20, 28, 0.88);
+body.liquid-fx-on .hero-morph-shell.hero-morph-shell-modal {
+  background: linear-gradient(155deg, rgba(20, 24, 34, 0.62) 0%, rgba(10, 12, 18, 0.50) 100%);
+  backdrop-filter: blur(22px) saturate(185%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  box-shadow:
+    0 26px 64px rgba(0, 0, 0, 0.54),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.42),
+    inset 1.5px 0 2px rgba(120, 220, 255, 0.18),
+    inset 0 -1.5px 3px rgba(255, 255, 255, 0.12);
+}
+html:not(.dark) body.liquid-fx-on .hero-morph-shell.hero-morph-shell-modal {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.52) 0%, rgba(242, 247, 255, 0.34) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.90);
+  box-shadow:
+    0 22px 54px rgba(10, 35, 80, 0.16),
+    inset 0 1.5px 2px rgba(255, 255, 255, 1),
+    inset 0 -1.5px 3px rgba(255, 255, 255, 0.72);
 }
 .hero-morph-shell.hero-morph-shell-bare {
   background: transparent;
