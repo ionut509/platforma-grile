@@ -319,6 +319,39 @@
     applyTypographyStyle(toEl, readTypographyStyle(fromEl));
   }
 
+  function withRestingMetrics(el, fn) {
+    if (!el || !el.isConnected) return fn();
+    const hadScrollScale = el.style.getPropertyValue('--scroll-scale');
+    const hadScrollOp = el.style.getPropertyValue('--scroll-opacity');
+    const hadPressing = el.classList.contains('is-pressing');
+    el.classList.remove('is-pressing');
+    el.classList.add('morph-measure-rest');
+    el.style.setProperty('--scroll-scale', '1');
+    el.style.setProperty('--scroll-opacity', '1');
+    void el.offsetWidth;
+    try {
+      return fn();
+    } finally {
+      el.classList.remove('morph-measure-rest');
+      if (hadPressing) el.classList.add('is-pressing');
+      if (hadScrollScale) el.style.setProperty('--scroll-scale', hadScrollScale);
+      else el.style.removeProperty('--scroll-scale');
+      if (hadScrollOp) el.style.setProperty('--scroll-opacity', hadScrollOp);
+      else el.style.removeProperty('--scroll-opacity');
+    }
+  }
+
+  function addDropletLens(shell, duration, animate, forward) {
+    const lens = document.createElement('div');
+    lens.className = 'hero-morph-lens';
+    shell.appendChild(lens);
+    animate(lens, [
+      { opacity: 0, transform: forward ? 'scale(0.94)' : 'scale(1.04)' },
+      { opacity: forward ? 0.88 : 0.72, transform: 'scale(1.025)', offset: 0.42 },
+      { opacity: 0, transform: 'scale(1)' }
+    ], { duration, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
+  }
+
   function snapshotHeroElement(element) {
     if (!element || !element.isConnected) return null;
     const rect = element.getBoundingClientRect();
@@ -370,62 +403,64 @@
 
   function captureHomeSubjectMorph(sourceCard, direction) {
     const opening = direction === 'open';
-    const source = snapshotHeroElement(sourceCard);
-    if (!source) return null;
-    const sourceTypo = readTypographyStyle(sourceCard);
-    const srcIconEl = sourceCard.querySelector(opening ? '.subj-icon-box' : '.subj-icon-lg');
-    if (srcIconEl) {
-      srcIconEl.style.transition = 'none';
-      srcIconEl.style.transform = 'none';
-      void srcIconEl.offsetWidth;
-    }
-    const iconPart = captureHeroPart(
-      srcIconEl,
-      opening ? '.subj-icon-lg' : '.subj-icon-box',
-      'icon'
-    );
-    if (srcIconEl) {
-      srcIconEl.style.removeProperty('transform');
-      srcIconEl.style.removeProperty('transition');
-    }
-    const textWrap = opening
-      ? sourceCard.querySelector('.subj-card-left > div:last-child')
-      : sourceCard.querySelector('.subj-head-info');
-    const textPart = captureHeroPart(
-      textWrap,
-      opening ? '.subj-head-info' : '.subj-card-left > div:last-child',
-      'text'
-    );
-    const chevronPart = opening
-      ? captureHeroPart(sourceCard.querySelector('.chevron'), '.chevron', 'chevron')
-      : null;
-    const outgoing = [];
-    if (opening) {
-      const homeHeroEl = $('view-hub').querySelector('.hub-hero');
-      const homeHero = snapshotHeroElement(homeHeroEl);
-      if (homeHero) outgoing.push({ clone: homeHeroEl.cloneNode(true), snapshot: homeHero });
-      document.querySelectorAll('#hub-subjects .subject-rect-card').forEach((card) => {
-        if (card === sourceCard) return;
-        const cardSnapshot = snapshotHeroElement(card);
-        if (cardSnapshot) outgoing.push({ clone: card.cloneNode(true), snapshot: cardSnapshot });
+    return withRestingMetrics(sourceCard, () => {
+      const source = snapshotHeroElement(sourceCard);
+      if (!source) return null;
+      const sourceTypo = readTypographyStyle(sourceCard);
+      const srcIconEl = sourceCard.querySelector(opening ? '.subj-icon-box' : '.subj-icon-lg');
+      if (srcIconEl) {
+        srcIconEl.style.transition = 'none';
+        srcIconEl.style.transform = 'none';
+        void srcIconEl.offsetWidth;
+      }
+      const iconPart = captureHeroPart(
+        srcIconEl,
+        opening ? '.subj-icon-lg' : '.subj-icon-box',
+        'icon'
+      );
+      if (srcIconEl) {
+        srcIconEl.style.removeProperty('transform');
+        srcIconEl.style.removeProperty('transition');
+      }
+      const textWrap = opening
+        ? sourceCard.querySelector('.subj-card-left > div:last-child')
+        : sourceCard.querySelector('.subj-head-info');
+      const textPart = captureHeroPart(
+        textWrap,
+        opening ? '.subj-head-info' : '.subj-card-left > div:last-child',
+        'text'
+      );
+      const chevronPart = opening
+        ? captureHeroPart(sourceCard.querySelector('.chevron'), '.chevron', 'chevron')
+        : null;
+      const outgoing = [];
+      if (opening) {
+        const homeHeroEl = $('view-hub').querySelector('.hub-hero');
+        const homeHero = snapshotHeroElement(homeHeroEl);
+        if (homeHero) outgoing.push({ clone: homeHeroEl.cloneNode(true), snapshot: homeHero });
+        document.querySelectorAll('#hub-subjects .subject-rect-card').forEach((card) => {
+          if (card === sourceCard) return;
+          const cardSnapshot = snapshotHeroElement(card);
+          if (cardSnapshot) outgoing.push({ clone: card.cloneNode(true), snapshot: cardSnapshot });
+        });
+        const bottomCardEl = $('hub-bottom')?.querySelector('.hub-bottom-card');
+        const bottomSnap = snapshotHeroElement(bottomCardEl);
+        if (bottomSnap) outgoing.push({ clone: bottomCardEl.cloneNode(true), snapshot: bottomSnap });
+      }
+      outgoing.forEach((part) => {
+        part.clone.removeAttribute('id');
+        part.clone.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
       });
-      const bottomCardEl = $('hub-bottom')?.querySelector('.hub-bottom-card');
-      const bottomSnap = snapshotHeroElement(bottomCardEl);
-      if (bottomSnap) outgoing.push({ clone: bottomCardEl.cloneNode(true), snapshot: bottomSnap });
-    }
-    outgoing.forEach((part) => {
-      part.clone.removeAttribute('id');
-      part.clone.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
+      return {
+        card: source,
+        lower: captureHeroLower(sourceCard, source.rect, !opening),
+        iconPart,
+        textPart,
+        chevronPart,
+        sourceTypo,
+        outgoing
+      };
     });
-    return {
-      card: source,
-      lower: captureHeroLower(sourceCard, source.rect, !opening),
-      iconPart,
-      textPart,
-      chevronPart,
-      sourceTypo,
-      outgoing
-    };
   }
 
   function captureHeroPart(element, targetSelector, kind) {
@@ -455,15 +490,32 @@
     if (!snapshot || !targetCard || prefersReducedMotion()) return;
     const opening = direction === 'open';
     const from = snapshot.card.rect;
-    targetCard.style.transition = 'none';
+    const measured = withRestingMetrics(targetCard, () => {
+      const to = targetCard.getBoundingClientRect();
+      if (!to.width || !to.height) return null;
+      const targetStyle = getComputedStyle(targetCard);
+      const targetLower = captureHeroLower(targetCard, to, opening);
+      const targetChev = !opening ? targetCard.querySelector('.chevron') : null;
+      const chevSnap = targetChev ? snapshotHeroElement(targetChev) : null;
+      const targetIcon = snapshot.iconPart ? targetCard.querySelector(snapshot.iconPart.targetSelector) : null;
+      const targetIconSnap = targetIcon ? snapshotHeroElement(targetIcon) : null;
+      const targetTextEl = snapshot.textPart ? targetCard.querySelector(snapshot.textPart.targetSelector) : null;
+      const targetTextSnap = targetTextEl ? snapshotHeroElement(targetTextEl) : null;
+      return {
+        to,
+        toRadius: parseFloat(targetStyle.borderTopLeftRadius) || 24,
+        targetLower,
+        targetChev,
+        chevSnap,
+        targetIconSnap,
+        targetTextEl,
+        targetTextSnap
+      };
+    });
+    if (!measured) return;
+    const { to, toRadius, targetLower, targetChev, chevSnap, targetIconSnap, targetTextEl, targetTextSnap } = measured;
     targetCard.style.setProperty('--scroll-opacity', '1');
     targetCard.style.setProperty('--scroll-scale', '1');
-    void targetCard.offsetWidth;
-    const to = targetCard.getBoundingClientRect();
-    if (!to.width || !to.height) {
-      targetCard.style.removeProperty('transition');
-      return;
-    }
 
     const layer = document.createElement('div');
     const shell = document.createElement('div');
@@ -471,15 +523,13 @@
     shell.className = 'hero-morph-shell';
 
     const fromRadius = snapshot.card.radius || 24;
-    const targetStyle = getComputedStyle(targetCard);
-    const toRadius = parseFloat(targetStyle.borderTopLeftRadius) || 24;
 
     shell.style.width = from.width + 'px';
     shell.style.height = from.height + 'px';
     shell.style.borderRadius = fromRadius + 'px';
 
-    const duration = opening ? 255 : 235;
-    const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
+    const duration = opening ? 265 : 240;
+    const easing = opening ? 'cubic-bezier(0.2, 1.06, 0.34, 1)' : 'cubic-bezier(0.22, 1, 0.36, 1)';
     const animations = [];
     const animate = (element, frames, options) => {
       if (!element?.animate) return;
@@ -487,6 +537,8 @@
       animations.push(animation);
       return animation;
     };
+
+    addDropletLens(shell, duration, animate, opening);
 
     // Fade out outgoing elements rapidly before incoming views begin cascading
     snapshot.outgoing.forEach((part) => {
@@ -517,7 +569,6 @@
       ], { duration: lowerOutMs, easing: 'ease-out', fill: 'both' });
     }
 
-    const targetLower = captureHeroLower(targetCard, to, opening);
     if (targetLower) {
       const lowerTo = document.createElement('div');
       lowerTo.className = 'hero-morph-slot';
@@ -528,8 +579,8 @@
       lowerTo.appendChild(targetLower.clone);
       shell.appendChild(lowerTo);
       animate(lowerTo, [
-        { transform: 'translate3d(0, ' + (opening ? '8px' : '-6px') + ', 0)', opacity: 0 },
-        { transform: 'translate3d(0, 0, 0)', opacity: 1 }
+        { transform: 'translate3d(0, ' + (opening ? '6px' : '-5px') + ', 0) scale(' + (opening ? '0.985' : '1.012') + ')', opacity: 0 },
+        { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 }
       ], { duration: lowerInMs, delay: lowerInDelay, easing, fill: 'both' });
     }
 
@@ -551,112 +602,100 @@
         easing: 'ease-out',
         fill: 'both'
       });
-    } else if (!opening) {
-      const targetChev = targetCard.querySelector('.chevron');
-      const chevSnap = snapshotHeroElement(targetChev);
-      if (chevSnap) {
-        const chevClone = targetChev.cloneNode(true);
-        chevClone.removeAttribute('id');
-        chevClone.style.margin = '0';
-        const chevIn = document.createElement('div');
-        chevIn.className = 'hero-morph-slot';
-        chevIn.style.left = 'auto';
-        chevIn.style.right = (to.right - chevSnap.rect.right) + 'px';
-        chevIn.style.top = (chevSnap.rect.top - to.top) + 'px';
-        chevIn.style.width = chevSnap.rect.width + 'px';
-        chevIn.style.height = chevSnap.rect.height + 'px';
-        chevIn.appendChild(chevClone);
-        shell.appendChild(chevIn);
-        animate(chevIn, [{ opacity: 0 }, { opacity: 1 }], {
-          duration: lowerInMs,
-          delay: lowerInDelay,
-          easing: 'ease-out',
-          fill: 'both'
-        });
-      }
+    } else if (!opening && targetChev && chevSnap) {
+      const chevClone = targetChev.cloneNode(true);
+      chevClone.removeAttribute('id');
+      chevClone.style.margin = '0';
+      const chevIn = document.createElement('div');
+      chevIn.className = 'hero-morph-slot';
+      chevIn.style.left = 'auto';
+      chevIn.style.right = (to.right - chevSnap.rect.right) + 'px';
+      chevIn.style.top = (chevSnap.rect.top - to.top) + 'px';
+      chevIn.style.width = chevSnap.rect.width + 'px';
+      chevIn.style.height = chevSnap.rect.height + 'px';
+      chevIn.appendChild(chevClone);
+      shell.appendChild(chevIn);
+      animate(chevIn, [{ opacity: 0 }, { opacity: 1 }], {
+        duration: lowerInMs,
+        delay: lowerInDelay,
+        easing: 'ease-out',
+        fill: 'both'
+      });
     }
 
     // Shared icon vector scales cleanly; header text block cross-fades along identical trajectory at crisp 1:1 font metrics
-    if (snapshot.iconPart) {
-      const targetIcon = targetCard.querySelector(snapshot.iconPart.targetSelector);
-      const targetIconSnap = snapshotHeroElement(targetIcon);
-      if (targetIconSnap) {
-        const fromRelX = snapshot.iconPart.snapshot.rect.left - from.left;
-        const fromRelY = snapshot.iconPart.snapshot.rect.top - from.top;
-        const toRelX = targetIconSnap.rect.left - to.left;
-        const toRelY = targetIconSnap.rect.top - to.top;
-        const slot = document.createElement('div');
-        slot.className = 'hero-morph-slot';
-        slot.style.left = fromRelX + 'px';
-        slot.style.top = fromRelY + 'px';
-        slot.style.width = snapshot.iconPart.snapshot.rect.width + 'px';
-        slot.style.height = snapshot.iconPart.snapshot.rect.height + 'px';
-        slot.style.transformOrigin = 'top left';
-        snapshot.iconPart.clone.style.margin = '0';
-        slot.appendChild(snapshot.iconPart.clone);
-        shell.appendChild(slot);
-        const iconScale = targetIconSnap.rect.width / Math.max(snapshot.iconPart.snapshot.rect.width, 1);
-        animate(slot, [
-          { transform: 'translate3d(0, 0, 0) scale(1)' },
-          { transform: 'translate3d(' + (toRelX - fromRelX).toFixed(1) + 'px, ' + (toRelY - fromRelY).toFixed(1) + 'px, 0) scale(' + iconScale.toFixed(4) + ')' }
-        ], { duration, easing, fill: 'both' });
-      }
+    if (snapshot.iconPart && targetIconSnap) {
+      const fromRelX = snapshot.iconPart.snapshot.rect.left - from.left;
+      const fromRelY = snapshot.iconPart.snapshot.rect.top - from.top;
+      const toRelX = targetIconSnap.rect.left - to.left;
+      const toRelY = targetIconSnap.rect.top - to.top;
+      const slot = document.createElement('div');
+      slot.className = 'hero-morph-slot';
+      slot.style.left = fromRelX + 'px';
+      slot.style.top = fromRelY + 'px';
+      slot.style.width = snapshot.iconPart.snapshot.rect.width + 'px';
+      slot.style.height = snapshot.iconPart.snapshot.rect.height + 'px';
+      slot.style.transformOrigin = 'top left';
+      snapshot.iconPart.clone.style.margin = '0';
+      slot.appendChild(snapshot.iconPart.clone);
+      shell.appendChild(slot);
+      const iconScale = targetIconSnap.rect.width / Math.max(snapshot.iconPart.snapshot.rect.width, 1);
+      animate(slot, [
+        { transform: 'translate3d(0, 0, 0) scale(1)' },
+        { transform: 'translate3d(' + (toRelX - fromRelX).toFixed(1) + 'px, ' + (toRelY - fromRelY).toFixed(1) + 'px, 0) scale(' + iconScale.toFixed(4) + ')' }
+      ], { duration, easing, fill: 'both' });
     }
 
-    if (snapshot.textPart) {
-      const targetTextEl = targetCard.querySelector(snapshot.textPart.targetSelector);
-      const targetTextSnap = snapshotHeroElement(targetTextEl);
-      if (targetTextSnap) {
-        const fromRelX = snapshot.textPart.snapshot.rect.left - from.left;
-        const fromRelY = snapshot.textPart.snapshot.rect.top - from.top;
-        const toRelX = targetTextSnap.rect.left - to.left;
-        const toRelY = targetTextSnap.rect.top - to.top;
-        const dx = (toRelX - fromRelX).toFixed(1);
-        const dy = (toRelY - fromRelY).toFixed(1);
+    if (snapshot.textPart && targetTextEl && targetTextSnap) {
+      const fromRelX = snapshot.textPart.snapshot.rect.left - from.left;
+      const fromRelY = snapshot.textPart.snapshot.rect.top - from.top;
+      const toRelX = targetTextSnap.rect.left - to.left;
+      const toRelY = targetTextSnap.rect.top - to.top;
+      const dx = (toRelX - fromRelX).toFixed(1);
+      const dy = (toRelY - fromRelY).toFixed(1);
 
-        const outTextSlot = document.createElement('div');
-        outTextSlot.className = 'hero-morph-slot';
-        outTextSlot.style.left = fromRelX + 'px';
-        outTextSlot.style.top = fromRelY + 'px';
-        outTextSlot.style.width = Math.ceil(snapshot.textPart.snapshot.rect.width) + 'px';
-        applyTypographyStyle(outTextSlot, snapshot.sourceTypo);
-        snapshot.textPart.clone.style.margin = '0';
-        outTextSlot.appendChild(snapshot.textPart.clone);
-        shell.appendChild(outTextSlot);
-        animate(outTextSlot, [
-          { transform: 'translate3d(0, 0, 0)' },
-          { transform: 'translate3d(' + dx + 'px, ' + dy + 'px, 0)' }
-        ], { duration, easing, fill: 'both' });
-        animate(outTextSlot, [{ opacity: 1 }, { opacity: 0 }], {
-          duration: Math.round(duration * 0.38),
-          easing: 'ease-out',
-          fill: 'both'
-        });
+      const outTextSlot = document.createElement('div');
+      outTextSlot.className = 'hero-morph-slot';
+      outTextSlot.style.left = fromRelX + 'px';
+      outTextSlot.style.top = fromRelY + 'px';
+      outTextSlot.style.width = Math.ceil(snapshot.textPart.snapshot.rect.width) + 'px';
+      applyTypographyStyle(outTextSlot, snapshot.sourceTypo);
+      snapshot.textPart.clone.style.margin = '0';
+      outTextSlot.appendChild(snapshot.textPart.clone);
+      shell.appendChild(outTextSlot);
+      animate(outTextSlot, [
+        { transform: 'translate3d(0, 0, 0)' },
+        { transform: 'translate3d(' + dx + 'px, ' + dy + 'px, 0)' }
+      ], { duration, easing, fill: 'both' });
+      animate(outTextSlot, [{ opacity: 1 }, { opacity: 0 }], {
+        duration: Math.round(duration * 0.38),
+        easing: 'ease-out',
+        fill: 'both'
+      });
 
-        const toClone = targetTextEl.cloneNode(true);
-        toClone.removeAttribute('id');
-        toClone.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
-        toClone.style.margin = '0';
-        const inTextSlot = document.createElement('div');
-        inTextSlot.className = 'hero-morph-slot';
-        inTextSlot.style.left = fromRelX + 'px';
-        inTextSlot.style.top = fromRelY + 'px';
-        inTextSlot.style.width = Math.ceil(targetTextSnap.rect.width) + 'px';
-        copyTypographyStyle(targetCard, inTextSlot);
-        inTextSlot.appendChild(toClone);
-        shell.appendChild(inTextSlot);
-        const textInDelay = Math.round(duration * 0.40);
-        animate(inTextSlot, [
-          { transform: 'translate3d(0, 0, 0)' },
-          { transform: 'translate3d(' + dx + 'px, ' + dy + 'px, 0)' }
-        ], { duration, easing, fill: 'both' });
-        animate(inTextSlot, [{ opacity: 0 }, { opacity: 1 }], {
-          duration: Math.max(85, duration - textInDelay),
-          delay: textInDelay,
-          easing: 'ease-out',
-          fill: 'both'
-        });
-      }
+      const toClone = targetTextEl.cloneNode(true);
+      toClone.removeAttribute('id');
+      toClone.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
+      toClone.style.margin = '0';
+      const inTextSlot = document.createElement('div');
+      inTextSlot.className = 'hero-morph-slot';
+      inTextSlot.style.left = fromRelX + 'px';
+      inTextSlot.style.top = fromRelY + 'px';
+      inTextSlot.style.width = Math.ceil(targetTextSnap.rect.width) + 'px';
+      copyTypographyStyle(targetCard, inTextSlot);
+      inTextSlot.appendChild(toClone);
+      shell.appendChild(inTextSlot);
+      const textInDelay = Math.round(duration * 0.40);
+      animate(inTextSlot, [
+        { transform: 'translate3d(0, 0, 0)' },
+        { transform: 'translate3d(' + dx + 'px, ' + dy + 'px, 0)' }
+      ], { duration, easing, fill: 'both' });
+      animate(inTextSlot, [{ opacity: 0 }, { opacity: 1 }], {
+        duration: Math.max(85, duration - textInDelay),
+        delay: textInDelay,
+        easing: 'ease-out',
+        fill: 'both'
+      });
     }
 
     activeHeroTarget = targetCard;
@@ -682,12 +721,16 @@
     ], { duration, easing, fill: 'both' });
 
     if (!opening) {
-      (returnElements || []).filter((el) => el && el !== targetCard).forEach((element, index) => {
+      const retItems = (returnElements || []).filter((el) => el && el !== targetCard);
+      const retDur = Math.min(165, Math.max(120, Math.round(duration * 0.65)));
+      const retSpan = Math.max(0, duration - retDur - 14);
+      const retStep = retItems.length > 1 ? Math.min(12, Math.floor(retSpan / Math.min(retItems.length - 1, 4))) : 0;
+      retItems.forEach((element, index) => {
         morphHiddenElements.push(element);
         animate(element, [
-          { opacity: 0, transform: 'translate3d(0, 6px, 0) scale(0.99)' },
+          { opacity: 0, transform: 'translate3d(0, 5px, 0) scale(0.985)' },
           { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }
-        ], { duration: 185, delay: 18 + Math.min(index, 4) * 12, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
+        ], { duration: retDur, delay: 10 + Math.min(index, 4) * retStep, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
       });
     }
 
@@ -716,14 +759,18 @@
 
   function captureCardShellMorph(sourceEl) {
     if (!sourceEl || !sourceEl.isConnected || prefersReducedMotion()) return null;
-    const snap = snapshotHeroElement(sourceEl);
-    if (!snap) return null;
-    const sourceTypo = readTypographyStyle(sourceEl);
-    const clone = sourceEl.cloneNode(true);
-    clone.removeAttribute('id');
-    clone.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
-    clone.classList.remove('hidden', 'hero-morph-hidden');
-    return { rect: snap.rect, radius: snap.radius, sourceTypo, clone };
+    return withRestingMetrics(sourceEl, () => {
+      const snap = snapshotHeroElement(sourceEl);
+      if (!snap) return null;
+      const sourceTypo = readTypographyStyle(sourceEl);
+      const clone = sourceEl.cloneNode(true);
+      clone.removeAttribute('id');
+      clone.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+      clone.classList.remove('hidden', 'hero-morph-hidden', 'is-pressing', 'morph-measure-rest');
+      clone.style.removeProperty('transform');
+      clone.style.removeProperty('transition');
+      return { rect: snap.rect, radius: snap.radius, sourceTypo, clone };
+    });
   }
 
   function playCardShellMorph(snapshot, targetCard, options) {
@@ -733,22 +780,21 @@
     if (reverse && targetCard.scrollIntoView) {
       try { targetCard.scrollIntoView({ block: 'nearest', behavior: 'instant' }); } catch (_) {}
     }
-    targetCard.style.transition = 'none';
+    const measured = withRestingMetrics(targetCard, () => {
+      const to = targetCard.getBoundingClientRect();
+      if (!to.width || !to.height) return null;
+      const toStyle = getComputedStyle(targetCard);
+      return { to, toRadius: parseFloat(toStyle.borderTopLeftRadius) || 24 };
+    });
+    if (!measured) return false;
+    const { to, toRadius } = measured;
     targetCard.style.setProperty('--scroll-opacity', '1');
     targetCard.style.setProperty('--scroll-scale', '1');
-    void targetCard.offsetWidth;
-    const to = targetCard.getBoundingClientRect();
-    if (!to.width || !to.height) {
-      targetCard.style.removeProperty('transition');
-      return false;
-    }
 
     const from = snapshot.rect;
     const fromRadius = snapshot.radius || 20;
-    const toStyle = getComputedStyle(targetCard);
-    const toRadius = parseFloat(toStyle.borderTopLeftRadius) || 24;
-    const duration = options?.duration ?? (reverse ? 230 : 250);
-    const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
+    const duration = options?.duration ?? (reverse ? 235 : 255);
+    const easing = reverse ? 'cubic-bezier(0.22, 1, 0.36, 1)' : 'cubic-bezier(0.2, 1.06, 0.34, 1)';
     const animations = [];
     const animate = (el, frames, opts) => {
       if (!el?.animate) return null;
@@ -768,6 +814,8 @@
     shell.style.width = from.width + 'px';
     shell.style.height = from.height + 'px';
     shell.style.borderRadius = fromRadius + 'px';
+
+    addDropletLens(shell, duration, animate, !reverse);
 
     if (panelReveal) {
       const plate = document.createElement('div');
@@ -820,7 +868,7 @@
     const inClone = targetCard.cloneNode(true);
     inClone.removeAttribute('id');
     inClone.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
-    inClone.classList.remove('hidden', 'hero-morph-hidden');
+    inClone.classList.remove('hidden', 'hero-morph-hidden', 'is-pressing', 'morph-measure-rest');
     inClone.style.margin = '0';
     inClone.style.width = to.width + 'px';
     inClone.style.minHeight = to.height + 'px';
@@ -836,14 +884,18 @@
     inSlot.className = 'hero-morph-slot';
     inSlot.style.width = to.width + 'px';
     inSlot.style.height = to.height + 'px';
+    inSlot.style.transformOrigin = 'top left';
     copyTypographyStyle(targetCard, inSlot);
     inSlot.appendChild(inClone);
     shell.appendChild(inSlot);
-    const inDelay = Math.round(duration * (reverse ? 0.52 : 0.30));
-    animate(inSlot, [{ opacity: 0 }, { opacity: 1 }], {
+    const inDelay = Math.round(duration * (reverse ? 0.48 : 0.30));
+    animate(inSlot, [
+      { opacity: 0, transform: reverse ? 'scale(1.015)' : 'scale(0.985)' },
+      { opacity: 1, transform: 'scale(1)' }
+    ], {
       duration: Math.max(65, duration - inDelay),
       delay: inDelay,
-      easing: 'ease-out',
+      easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
       fill: 'both'
     });
 
@@ -869,12 +921,16 @@
       }
     ], { duration, easing, fill: 'both' });
 
-    (options?.returnElements || []).filter((el) => el && el !== targetCard && !el.contains(targetCard)).forEach((el, index) => {
+    const retItems = (options?.returnElements || []).filter((el) => el && el !== targetCard && !el.contains(targetCard));
+    const retDur = Math.min(165, Math.max(120, Math.round(duration * 0.65)));
+    const retSpan = Math.max(0, duration - retDur - 14);
+    const retStep = retItems.length > 1 ? Math.min(12, Math.floor(retSpan / Math.min(retItems.length - 1, 4))) : 0;
+    retItems.forEach((el, index) => {
       morphHiddenElements.push(el);
       animate(el, [
-        { opacity: 0, transform: 'translate3d(0, 6px, 0) scale(0.99)' },
+        { opacity: 0, transform: 'translate3d(0, 5px, 0) scale(0.985)' },
         { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }
-      ], { duration: 185, delay: 18 + Math.min(index, 4) * 12, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
+      ], { duration: retDur, delay: 10 + Math.min(index, 4) * retStep, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
     });
 
     subjectHeroAnimations = animations;
@@ -908,10 +964,13 @@
     const brandWasHidden = brand.classList.contains('hidden');
     const backWasHidden = back.classList.contains('hidden');
 
+    const navLeftRect = navLeft.getBoundingClientRect();
     brand.classList.remove('hidden');
     back.classList.remove('hidden');
-    const width = Math.ceil(Math.max(brand.getBoundingClientRect().width, back.getBoundingClientRect().width));
-    const height = Math.ceil(Math.max(brand.getBoundingClientRect().height, back.getBoundingClientRect().height));
+    const brandRect = brand.getBoundingClientRect();
+    const backRect = back.getBoundingClientRect();
+    const width = Math.ceil(Math.max(brandRect.width, backRect.width));
+    const height = Math.max(navLeftRect.height, brandRect.height, backRect.height);
     if (brandWasHidden) brand.classList.add('hidden');
     if (backWasHidden) back.classList.add('hidden');
 
@@ -922,7 +981,7 @@
     }
 
     navLeft.style.setProperty('--hero-nav-width', width + 'px');
-    navLeft.style.setProperty('--hero-nav-height', height + 'px');
+    navLeft.style.setProperty('--hero-nav-height', height.toFixed(2) + 'px');
     navLeft.classList.add('hero-nav-crossfade');
     brand.classList.remove('hidden');
     back.classList.remove('hidden');
@@ -1037,13 +1096,14 @@
       trackBubbleAnimation(
         item,
         [
-          { opacity: 0, transform: 'translate3d(0, 14px, 0) scale(' + startScale + ')' },
+          { opacity: 0, transform: 'translate3d(0, 10px, 0) scale(' + startScale + ')' },
+          { opacity: 1, transform: 'translate3d(0, -1px, 0) scale(1.006)', offset: 0.7 },
           { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }
         ],
         {
           duration,
           delay: baseDelay + stepIdx * stepMs,
-          easing: 'cubic-bezier(0.22, 1.12, 0.36, 1)',
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
           fill: 'both'
         }
       );
@@ -2966,17 +3026,17 @@
           document.activeElement.blur();
         }
         cardEl.style.transition = 'none';
-        cardEl.style.transform = 'translate3d(' + (dir * 38) + 'px, 0, 0) scale(0.985)';
-        cardEl.style.opacity = '0.2';
+        cardEl.style.transform = 'translate3d(' + (dir * 34) + 'px, 0, 0) scale(0.974)';
+        cardEl.style.opacity = '0.22';
         void cardEl.offsetWidth;
-        cardEl.style.transition = 'transform 210ms cubic-bezier(0.22, 1, 0.36, 1), opacity 170ms ease-out';
+        cardEl.style.transition = 'transform 225ms cubic-bezier(0.2, 1.12, 0.34, 1), opacity 175ms ease-out';
         cardEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
         cardEl.style.opacity = '1';
         enterTimer = setTimeout(() => {
           enterTimer = null;
           resetCardStyle();
           animating = false;
-        }, 220);
+        }, 235);
       }, exitDur - 8);
     }
 
