@@ -529,7 +529,7 @@
     shell.style.height = from.height + 'px';
     shell.style.borderRadius = fromRadius + 'px';
 
-    const duration = opening ? 265 : 240;
+    const duration = opening ? 245 : 220;
     const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
     const animations = [];
     const animate = (element, frames, options) => {
@@ -794,7 +794,7 @@
 
     const from = snapshot.rect;
     const fromRadius = snapshot.radius || 20;
-    const duration = options?.duration ?? (reverse ? 235 : 255);
+    const duration = options?.duration ?? (reverse ? 215 : 235);
     const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
     const animations = [];
     const animate = (el, frames, opts) => {
@@ -1085,8 +1085,8 @@
       : (container ? Array.from(container.querySelectorAll(selectorOrItems)) : []);
     if (items.length === 0) return;
     const baseDelay = Number(initialDelay) || 0;
-    const stepMs = options?.stepMs ?? 24;
-    const duration = options?.duration ?? 215;
+    const stepMs = options?.stepMs ?? 18;
+    const duration = options?.duration ?? 195;
     const startScale = options?.startScale ?? 0.985;
     const maxCap = options && Object.prototype.hasOwnProperty.call(options, 'maxStaggerIndex')
       ? options.maxStaggerIndex
@@ -1097,8 +1097,7 @@
       trackBubbleAnimation(
         item,
         [
-          { opacity: 0, transform: 'translate3d(0, 10px, 0) scale(' + startScale + ')' },
-          { opacity: 1, transform: 'translate3d(0, -1px, 0) scale(1.006)', offset: 0.7 },
+          { opacity: 0, transform: 'translate3d(0, 8px, 0) scale(' + startScale + ')' },
           { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }
         ],
         {
@@ -1994,12 +1993,12 @@
         $('btn-start-random'),
         runsCard.classList.contains('hidden') ? null : runsCard
       ].filter(Boolean);
-      const baseDelay = heroMorph ? 55 : 0;
-      const stepMs = 24;
+      const baseDelay = heroMorph ? 35 : 0;
+      const stepMs = 16;
 
       cascadeBubbles(subjectEl, waveItems, baseDelay, {
         stepMs,
-        duration: 215,
+        duration: 195,
         startScale: 0.985,
         maxStaggerIndex: null
       });
@@ -3078,10 +3077,10 @@
         }
         cardEl.classList.add('is-card-animating');
         cardEl.style.transition = 'none';
-        cardEl.style.transform = 'translate3d(' + (dir * 28) + 'px, 0, 0) scale(0.98)';
-        cardEl.style.opacity = '0.25';
+        cardEl.style.transform = 'translate3d(' + (dir * 26) + 'px, 0, 0) scale(0.985)';
+        cardEl.style.opacity = '0';
         void cardEl.offsetWidth;
-        cardEl.style.transition = 'transform 165ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease-out';
+        cardEl.style.transition = 'transform 165ms cubic-bezier(0.22, 1, 0.36, 1), opacity 145ms ease-out';
         cardEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
         cardEl.style.opacity = '1';
         enterTimer = setTimeout(() => {
@@ -3649,7 +3648,7 @@
         modalEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
         modalEl.style.opacity = '1';
         void modalEl.offsetWidth;
-        if (!playCardShellMorph(cardSnap, modalEl, { duration: 235, modalSurface: true })) {
+        if (!playCardShellMorph(cardSnap, modalEl, { duration: 225, modalSurface: true })) {
           modalEl.style.removeProperty('transition');
           modalEl.style.removeProperty('transform');
           modalEl.style.removeProperty('opacity');
@@ -3686,10 +3685,11 @@
       setTimeout(() => {
         if (!backdrop.classList.contains('is-open')) {
           modalEl.style.removeProperty('transition');
+          modalEl.style.removeProperty('transform');
           modalEl.style.removeProperty('opacity');
         }
-      }, 270);
-      playCardShellMorph(modalSnap, originTile, { reverse: true, duration: 220, modalSurface: true });
+      }, 240);
+      playCardShellMorph(modalSnap, originTile, { reverse: true, duration: 215, modalSurface: true });
       return;
     }
     closeBackdrop(backdrop, instant);

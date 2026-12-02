@@ -639,7 +639,7 @@ html:not(.dark) .glass-card {
 .hub-bottom-card[data-scroll-fx="1"] {
   opacity: var(--scroll-opacity, 1);
   transform: scale(var(--scroll-scale, 1));
-  transition: transform 0.28s var(--spring-liquid), opacity 0.22s ease, box-shadow 0.25s ease;
+  transition: box-shadow 0.22s ease, background-color 0.18s ease;
 }
 @media (hover: hover) and (pointer: fine) {
   .subject-rect-card:hover {
@@ -961,7 +961,7 @@ html:not(.dark) .segmented-control {
   box-shadow: 0 5px 16px rgba(0, 0, 0, 0.28), inset 0 1px 0 var(--glass-specular);
   pointer-events: none;
   z-index: 0;
-  transition: transform 0.42s var(--spring-liquid), width 0.38s var(--spring-liquid), opacity 0.2s ease;
+  transition: transform 280ms cubic-bezier(0.22, 1.14, 0.36, 1), width 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
 }
 html:not(.dark) .seg-thumb {
   background: #ffffff;
@@ -2467,8 +2467,8 @@ html.dark .exam-exit-modal {
   .account-pill-btn { max-width: 132px; }
   .glass-card { padding: 16px; }
   .modal-backdrop {
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
   }
   html.dark .exam-exit-modal,
   html:not(.dark) .exam-exit-modal {
@@ -2476,13 +2476,14 @@ html.dark .exam-exit-modal {
     -webkit-backdrop-filter: blur(14px) saturate(180%);
   }
   .hero-morph-shell,
-  .hero-morph-plate,
-  .hero-morph-lens {
+  .hero-morph-plate {
     background: var(--glass-card-solid);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
   .hero-morph-lens {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     background:
       radial-gradient(115% 85% at 28% 14%, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.05) 45%, transparent 72%),
       linear-gradient(160deg, rgba(255, 255, 255, 0.12) 0%, transparent 42%);
@@ -2524,14 +2525,16 @@ html.dark .exam-exit-modal {
   .ios-switch-row,
   .ios-input,
   .chapter-reset-btn,
-  .run-card,
+  .run-card {
+    transition: transform 130ms var(--ease-fluid), opacity 120ms ease, background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
   .subject-rect-card[data-scroll-fx="1"],
   .hub-bottom-card[data-scroll-fx="1"] {
-    transition: transform 120ms var(--ease-fluid), opacity 120ms ease, background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+    transition: box-shadow 180ms ease, background-color 120ms ease;
   }
-  .sim-settings-collapse { transition: grid-template-rows 200ms var(--ease-fluid), opacity 180ms ease, margin-bottom 200ms var(--ease-fluid); }
-  .ios-switch { transition: background-color 120ms ease; }
-  .ios-switch::after { transition: transform 120ms var(--ease-fluid); }
+  .sim-settings-collapse { transition: grid-template-rows 190ms var(--ease-fluid), opacity 165ms ease, margin-bottom 190ms var(--ease-fluid); }
+  .ios-switch { transition: background-color 180ms ease; }
+  .ios-switch::after { transition: transform 220ms cubic-bezier(0.22, 1.24, 0.36, 1), width 140ms ease; }
   .exam-exit-modal { padding: 46px 18px 20px; }
   pre,
   .code-box {
@@ -2565,8 +2568,8 @@ html.dark .exam-exit-modal {
 .run-card:active,
 .chapter-reset-btn:active,
 .kpi-tile-interactive:active {
-  transform: scale(0.975) !important;
-  transition: transform 180ms cubic-bezier(0.22, 1.2, 0.36, 1) !important;
+  transform: scale(0.974) !important;
+  transition: transform 130ms cubic-bezier(0.22, 1.18, 0.36, 1) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
