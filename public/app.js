@@ -3130,10 +3130,10 @@
     }, { passive: true });
 
     stageEl.addEventListener('touchmove', (e) => {
-      if (touchCodeScroll || !e.touches || e.touches.length !== 1) return;
+      if (touchCodeScroll || axis === 'y' || !e.touches || e.touches.length !== 1) return;
       const tdx = e.touches[0].clientX - touchStartX;
       const tdy = e.touches[0].clientY - touchStartY;
-      if (axis === 'x' || (Math.abs(tdx) > 5 && Math.abs(tdx) > Math.abs(tdy))) {
+      if (axis === 'x' || (!axis && Math.abs(tdx) > 12 && Math.abs(tdx) > Math.abs(tdy) * 1.35)) {
         if (e.cancelable) {
           e.preventDefault();
           if (IS_TOUCH_DEBUG && axis !== 'x') logTouchDebug('tm:prev');

@@ -108,6 +108,10 @@ html.dark {
   -webkit-tap-highlight-color: transparent;
 }
 
+html {
+  overscroll-behavior-y: contain;
+}
+
 html, body {
   margin: 0;
   padding: 0;
@@ -120,7 +124,6 @@ html, body {
   line-height: 1.5;
   overflow-x: hidden;
   overflow-x: clip;
-  overscroll-behavior-y: contain;
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -1361,9 +1364,9 @@ html:not(.dark) .ios-btn-exam-red {
 .swipe-stage {
   position: relative;
   overflow: hidden;
+  overflow: clip;
   border-radius: var(--radius-card);
   touch-action: pan-y;
-  overscroll-behavior: contain;
   user-select: none;
   -webkit-user-select: none;
 }
