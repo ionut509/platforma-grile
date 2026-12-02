@@ -1,4 +1,4 @@
-const CACHE_NAME = 'grile-java-v20261202af';
+const CACHE_NAME = 'grile-java-v20261202ag';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
