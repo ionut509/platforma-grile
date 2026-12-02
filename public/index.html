@@ -4,8 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#000000">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Grile Java">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <title>Platformă Grile — Java &amp; Ingineria Programării</title>
   <script>
     (function () {
@@ -21,26 +26,26 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261202u">
+  <link rel="stylesheet" href="styles.css?v=20261202ab">
 </head>
 <body>
   <svg id="liquid-glass-svg" width="0" height="0" style="position:fixed;width:0;height:0;pointer-events:none;opacity:0;" aria-hidden="true">
     <defs>
-      <filter id="lg-capsule-lens" x="-4%" y="-4%" width="108%" height="108%" filterUnits="objectBoundingBox" color-interpolation-filters="sRGB">
+      <filter id="lg-capsule-lens" x="0%" y="0%" width="100%" height="100%" filterUnits="objectBoundingBox" color-interpolation-filters="sRGB">
         <feImage id="lg-capsule-map" x="0%" y="0%" width="100%" height="100%" preserveAspectRatio="none" result="disp" href="" />
-        <feDisplacementMap id="lg-capsule-disp" in="SourceGraphic" in2="disp" scale="22" xChannelSelector="R" yChannelSelector="G" />
+        <feDisplacementMap id="lg-capsule-disp" in="SourceGraphic" in2="disp" scale="20" xChannelSelector="R" yChannelSelector="G" />
       </filter>
-      <filter id="lg-slider-lens" x="-3%" y="-3%" width="106%" height="106%" filterUnits="objectBoundingBox" color-interpolation-filters="sRGB">
+      <filter id="lg-slider-lens" x="0%" y="0%" width="100%" height="100%" filterUnits="objectBoundingBox" color-interpolation-filters="sRGB">
         <feImage id="lg-slider-map" x="0%" y="0%" width="100%" height="100%" preserveAspectRatio="none" result="disp" href="" />
         <feDisplacementMap id="lg-slider-disp" in="SourceGraphic" in2="disp" scale="14" xChannelSelector="R" yChannelSelector="G" />
       </filter>
-      <filter id="lg-droplet-lens" x="-6%" y="-6%" width="112%" height="112%" filterUnits="objectBoundingBox" color-interpolation-filters="sRGB">
+      <filter id="lg-droplet-lens" x="0%" y="0%" width="100%" height="100%" filterUnits="objectBoundingBox" color-interpolation-filters="sRGB">
         <feImage id="lg-droplet-map" x="0%" y="0%" width="100%" height="100%" preserveAspectRatio="none" result="disp" href="" />
-        <feDisplacementMap id="lg-droplet-disp" in="SourceGraphic" in2="disp" scale="28" xChannelSelector="R" yChannelSelector="G" />
+        <feDisplacementMap id="lg-droplet-disp" in="SourceGraphic" in2="disp" scale="24" xChannelSelector="R" yChannelSelector="G" />
       </filter>
-      <filter id="lg-card-lens" x="-2%" y="-2%" width="104%" height="104%" filterUnits="objectBoundingBox" color-interpolation-filters="sRGB">
+      <filter id="lg-card-lens" x="0%" y="0%" width="100%" height="100%" filterUnits="objectBoundingBox" color-interpolation-filters="sRGB">
         <feImage id="lg-card-map" x="0%" y="0%" width="100%" height="100%" preserveAspectRatio="none" result="disp" href="" />
-        <feDisplacementMap id="lg-card-disp" in="SourceGraphic" in2="disp" scale="14" xChannelSelector="R" yChannelSelector="G" />
+        <feDisplacementMap id="lg-card-disp" in="SourceGraphic" in2="disp" scale="0" xChannelSelector="R" yChannelSelector="G" />
       </filter>
     </defs>
   </svg>
@@ -58,13 +63,13 @@
           <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
           <span id="nav-back-label">Materii</span>
         </button>
-        <div id="nav-brand" class="brand-lockup">
+        <button id="nav-brand" class="brand-lockup" type="button" aria-label="Setări sunet și vibrații" title="Sunet &amp; Vibrații">
           <span class="brand-dot"></span>
           <div>
             <div class="brand-title" id="top-title">Platformă Grile</div>
             <div class="brand-sub" id="top-sub">Pregătire Examene</div>
           </div>
-        </div>
+        </button>
       </div>
 
       <div class="nav-right">
@@ -566,7 +571,60 @@
     </div>
   </div>
 
+  <!-- Preferences Modal (Sound & Vibration) -->
+  <div id="prefs-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="prefs-modal-title">
+    <div class="glass-modal">
+      <div class="modal-head" style="align-items: flex-start;">
+        <div>
+          <h3 class="modal-title" id="prefs-modal-title">Preferințe tactile</h3>
+          <div class="muted-text-xs" style="margin-top: 3px;">Personalizează sunetele și vibrațiile aplicației.</div>
+        </div>
+        <button id="btn-close-prefs" class="icon-glass-btn" type="button" aria-label="Închide">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="toggle-group" style="margin: 10px 0 4px;">
+        <label class="ios-switch-row">
+          <div>
+            <div>Sunete tactile</div>
+            <div class="muted-text-xs">Sunet tip picătură la atingeri și răspunsuri</div>
+          </div>
+          <input type="checkbox" id="pref-sound-toggle" checked>
+          <span class="ios-switch"></span>
+        </label>
+        <label class="ios-switch-row">
+          <div>
+            <div>Vibrații (Haptic)</div>
+            <div class="muted-text-xs">Feedback tactil scurt pe telefon</div>
+          </div>
+          <input type="checkbox" id="pref-haptic-toggle" checked>
+          <span class="ios-switch"></span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- PWA Install Guide Modal -->
+  <div id="install-help-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="install-modal-title">
+    <div class="glass-modal">
+      <div class="modal-head">
+        <div>
+          <h3 class="modal-title" id="install-modal-title">Instalează aplicația</h3>
+          <div class="muted-text-xs">Fără bară de browser, direct pe ecranul principal.</div>
+        </div>
+        <button id="btn-close-install-help" class="icon-glass-btn" type="button" aria-label="Închide">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="install-help-body" class="muted-text-sm" style="line-height: 1.55;"></div>
+      <div style="margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap;">
+        <a id="btn-open-netlify-pwa" class="ios-btn ios-btn-primary ios-btn-full hidden" href="https://java-grile.netlify.app" target="_blank" rel="noopener">Deschide pe Netlify (HTTPS)</a>
+        <button id="btn-dismiss-install-help" class="ios-btn ios-btn-secondary ios-btn-full" type="button">Am înțeles</button>
+      </div>
+    </div>
+  </div>
+
   <script src="data/subjects.js"></script>
-  <script src="app.js?v=20261202u"></script>
+  <script src="app.js?v=20261202ab"></script>
 </body>
 </html>

@@ -6,6 +6,11 @@
   const TOKEN_KEY = 'grile_session_token';
   const THEME_KEY = 'grile_theme';
   const LIQUID_FX_KEY = 'grile_liquid_fx';
+  const SOUND_KEY = 'grile_sound_fx';
+  const HAPTIC_KEY = 'grile_haptic_fx';
+  let soundEnabled = (() => { try { return localStorage.getItem(SOUND_KEY) !== '0'; } catch (_) { return true; } })();
+  let hapticEnabled = (() => { try { return localStorage.getItem(HAPTIC_KEY) !== '0'; } catch (_) { return true; } })();
+  let audioCtx = null;
   const OFFLINE_DB_KEY = 'grile_offline_db_v1';
   const CHAPTER_PROG_KEY = 'grile_chapter_quiz_v1';
   const IS_FILE = window.location.protocol === 'file:';
@@ -1210,18 +1215,18 @@
     thumb.classList.remove('is-droplet-glide');
     void thumb.offsetWidth;
     thumb.classList.add('is-droplet-glide');
-    const dur = 310;
+    const dur = 350;
     const t0 = performance.now();
     const step = (now) => {
       const p = Math.min(1, (now - t0) / dur);
-      const s = 1 - Math.pow(1 - p, 3);
-      const overshoot = p < 1 ? Math.sin(p * Math.PI) * 0.045 : 0;
-      const curX = startX + (targetX - startX) * (s + overshoot * Math.sign(targetX - startX));
-      const curW = startW + (targetW - startW) * s;
-      const stretchY = 1 + Math.sin(p * Math.PI) * 0.07;
+      const spring = 1 - Math.exp(-7.4 * p) * Math.cos(9.6 * p);
+      const vel = Math.exp(-5.2 * p) * Math.sin(Math.PI * p);
+      const curX = startX + (targetX - startX) * (p < 1 ? spring : 1);
+      const curW = startW + (targetW - startW) * (p < 1 ? spring : 1);
+      const stretchY = 1 + vel * 0.075;
       container._loupeX = curX;
       container._loupeW = curW;
-      applySegmentedLoupePos(container, curX, curW, stretchY);
+      applySegmentedLoupePos(container, curX, curW, p < 1 ? stretchY : 1);
       if (p < 1) {
         container._segRaf = requestAnimationFrame(step);
       } else {
@@ -1234,6 +1239,215 @@
       }
     };
     container._segRaf = requestAnimationFrame(step);
+  }
+
+  function ensureChipLoupe(container) {
+    if (!container) return null;
+    let thumb = container.querySelector('.chip-thumb');
+    if (!thumb) {
+      thumb = document.createElement('span');
+      thumb.className = 'chip-thumb';
+      thumb.setAttribute('aria-hidden', 'true');
+      container.insertBefore(thumb, container.firstChild);
+    }
+    const chips = Array.from(container.querySelectorAll('.chip'));
+    let track = thumb.querySelector('.chip-loupe-track');
+    if (!track) {
+      track = document.createElement('span');
+      track.className = 'chip-loupe-track';
+      track.setAttribute('aria-hidden', 'true');
+      thumb.appendChild(track);
+    }
+    if (track.children.length !== chips.length) {
+      track.innerHTML = '';
+      chips.forEach((c) => {
+        const item = document.createElement('span');
+        item.className = 'chip-loupe-item';
+        item.textContent = c.textContent.trim();
+        track.appendChild(item);
+      });
+    }
+    const items = Array.from(track.children);
+    chips.forEach((c, idx) => {
+      const item = items[idx];
+      if (!item) return;
+      item.style.left = c.offsetLeft + 'px';
+      item.style.top = c.offsetTop + 'px';
+      item.style.width = c.offsetWidth + 'px';
+      item.style.height = c.offsetHeight + 'px';
+    });
+    return track;
+  }
+
+  function applyChipLoupePos(container, x, y, w, h, sy) {
+    const thumb = container && container.querySelector('.chip-thumb');
+    if (!thumb) return;
+    const scaleY = typeof sy === 'number' ? sy : 1;
+    thumb.style.width = w.toFixed(1) + 'px';
+    thumb.style.height = h.toFixed(1) + 'px';
+    thumb.style.transform = 'translate3d(' + x.toFixed(1) + 'px, ' + y.toFixed(1) + 'px, 0)' +
+      (scaleY !== 1 ? ' scale3d(1.03, ' + scaleY.toFixed(3) + ', 1)' : '');
+    const track = ensureChipLoupe(container);
+    if (track) {
+      track.style.transform = 'translate3d(' + (-x).toFixed(1) + 'px, ' + (-y).toFixed(1) + 'px, 0)';
+    }
+    container.querySelectorAll('.chip').forEach((c) => {
+      const sameRow = Math.abs(c.offsetTop - y) < (h * 0.6);
+      if (!sameRow) {
+        c.style.setProperty('--chip-loupe-l', '0px');
+        c.style.setProperty('--chip-loupe-r', '0px');
+      } else {
+        const l = Math.max(0, x - c.offsetLeft);
+        const r = Math.max(0, x + w - c.offsetLeft);
+        c.style.setProperty('--chip-loupe-l', l.toFixed(1) + 'px');
+        c.style.setProperty('--chip-loupe-r', r.toFixed(1) + 'px');
+      }
+    });
+  }
+
+  function syncChipRowLoupe(container, immediate) {
+    if (!container) return;
+    const chips = Array.from(container.querySelectorAll('.chip'));
+    const activeChip = container.querySelector('.chip.active') || chips[0];
+    if (!activeChip || activeChip.offsetWidth <= 0) return;
+    ensureChipLoupe(container);
+    const thumb = container.querySelector('.chip-thumb');
+    if (!thumb) return;
+
+    const targetX = activeChip.offsetLeft;
+    const targetY = activeChip.offsetTop;
+    const targetW = activeChip.offsetWidth;
+    const targetH = activeChip.offsetHeight;
+
+    if (container._chipRaf) {
+      cancelAnimationFrame(container._chipRaf);
+      container._chipRaf = 0;
+    }
+
+    if (immediate || prefersReducedMotion()) {
+      thumb.classList.add('no-anim');
+      applyChipLoupePos(container, targetX, targetY, targetW, targetH, 1);
+      container._chipX = targetX;
+      container._chipY = targetY;
+      container._chipW = targetW;
+      container._chipH = targetH;
+      void thumb.offsetWidth;
+      thumb.classList.remove('no-anim');
+      return;
+    }
+
+    const startX = typeof container._chipX === 'number' ? container._chipX : targetX;
+    const startY = typeof container._chipY === 'number' ? container._chipY : targetY;
+    const startW = typeof container._chipW === 'number' ? container._chipW : targetW;
+    const startH = typeof container._chipH === 'number' ? container._chipH : targetH;
+    if (Math.abs(targetX - startX) < 0.5 && Math.abs(targetY - startY) < 0.5 && Math.abs(targetW - startW) < 0.5) {
+      applyChipLoupePos(container, targetX, targetY, targetW, targetH, 1);
+      container._chipX = targetX;
+      container._chipY = targetY;
+      container._chipW = targetW;
+      container._chipH = targetH;
+      return;
+    }
+
+    thumb.classList.add('no-anim');
+    const dur = 340;
+    const t0 = performance.now();
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / dur);
+      const spring = 1 - Math.exp(-7.4 * p) * Math.cos(9.6 * p);
+      const vel = Math.exp(-5.2 * p) * Math.sin(Math.PI * p);
+      const curX = startX + (targetX - startX) * (p < 1 ? spring : 1);
+      const curY = startY + (targetY - startY) * (p < 1 ? spring : 1);
+      const curW = startW + (targetW - startW) * (p < 1 ? spring : 1);
+      const curH = startH + (targetH - startH) * (p < 1 ? spring : 1);
+      const sy = 1 + vel * 0.07;
+      container._chipX = curX;
+      container._chipY = curY;
+      container._chipW = curW;
+      container._chipH = curH;
+      applyChipLoupePos(container, curX, curY, curW, curH, p < 1 ? sy : 1);
+      if (p < 1) {
+        container._chipRaf = requestAnimationFrame(step);
+      } else {
+        container._chipRaf = 0;
+        container._chipX = targetX;
+        container._chipY = targetY;
+        container._chipW = targetW;
+        container._chipH = targetH;
+        applyChipLoupePos(container, targetX, targetY, targetW, targetH, 1);
+        thumb.classList.remove('no-anim');
+      }
+    };
+    container._chipRaf = requestAnimationFrame(step);
+  }
+
+  function initChipRowDrag(container) {
+    if (!container || container._chipDragBound) return;
+    container._chipDragBound = true;
+    let drag = null;
+    container.addEventListener('pointerdown', (e) => {
+      if (e.button && e.button !== 0) return;
+      const chips = Array.from(container.querySelectorAll('.chip'));
+      if (chips.length < 2) return;
+      const active = container.querySelector('.chip.active') || chips[0];
+      const rect = container.getBoundingClientRect();
+      drag = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        ctrlLeft: rect.left,
+        curX: active.offsetLeft,
+        curY: active.offsetTop,
+        w: active.offsetWidth,
+        h: active.offsetHeight,
+        moved: false
+      };
+    }, { passive: true });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      const dx = e.clientX - drag.startX;
+      if (!drag.moved && Math.abs(dx) < 6) return;
+      const chips = Array.from(container.querySelectorAll('.chip'));
+      if (!chips.length) return;
+      if (!drag.moved) {
+        drag.moved = true;
+        container.classList.add('is-dragging-droplet');
+      }
+      const minX = chips[0].offsetLeft;
+      const last = chips[chips.length - 1];
+      const maxX = Math.max(minX, last.offsetLeft);
+      const relX = e.clientX - drag.ctrlLeft - drag.w * 0.5;
+      const clampedX = Math.max(minX, Math.min(maxX, relX));
+      drag.curX = clampedX;
+      container._chipX = clampedX;
+      applyChipLoupePos(container, clampedX, drag.curY, drag.w, drag.h, 1.07);
+    }, { passive: true });
+
+    function endChipDrag(e) {
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      const moved = drag.moved;
+      const curX = drag.curX;
+      drag = null;
+      if (!moved) return;
+      container.classList.remove('is-dragging-droplet');
+      const chips = Array.from(container.querySelectorAll('.chip'));
+      let nearest = chips[0];
+      let best = Infinity;
+      chips.forEach((c) => {
+        const d = Math.abs(c.offsetLeft - curX);
+        if (d < best) {
+          best = d;
+          nearest = c;
+        }
+      });
+      if (nearest && !nearest.classList.contains('active')) {
+        nearest.click();
+      } else {
+        syncChipRowLoupe(container, false);
+      }
+    }
+    window.addEventListener('pointerup', endChipDrag, { passive: true });
+    window.addEventListener('pointercancel', endChipDrag, { passive: true });
   }
 
   function buildLiquidLensMap(width, height, cornerRatio, rimStrength, domeStrength, rimFraction) {
@@ -1273,7 +1487,8 @@
           }
 
           const t = Math.min(1, edgeDist / rimDepth);
-          const meniscus = Math.pow(1 - t, 1.75) * rimStrength;
+          const edgeSoft = Math.min(1, edgeDist / 0.045);
+          const meniscus = Math.sin((1 - t) * Math.PI * 0.5) * rimStrength * edgeSoft;
           const domeProfile = Math.sin(t * Math.PI * 0.5) * domeStrength;
 
           let dispX = nx * meniscus - (px / hw) * domeProfile;
@@ -1390,13 +1605,36 @@
 
   function syncAllSegmentedThumbs(immediate) {
     document.querySelectorAll('.segmented-control').forEach((ctrl) => syncSegmentedControl(ctrl, immediate));
+    document.querySelectorAll('.chip-row-loupe').forEach((row) => syncChipRowLoupe(row, immediate));
   }
 
   let isSwipeActive = false;
 
+  function spawnDropRipple(el, clientX, clientY) {
+    if (!el || prefersReducedMotion()) return;
+    if (el.classList.contains('glass-card')) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const old = el.querySelectorAll('.tap-drop-wave');
+    if (old.length > 2) old[0].remove();
+    const wave = document.createElement('span');
+    wave.className = 'tap-drop-wave';
+    const x = typeof clientX === 'number' ? (clientX - rect.left) : (rect.width * 0.5);
+    const y = typeof clientY === 'number' ? (clientY - rect.top) : (rect.height * 0.5);
+    const size = Math.max(rect.width, rect.height) * 1.15;
+    wave.style.width = size.toFixed(0) + 'px';
+    wave.style.height = size.toFixed(0) + 'px';
+    wave.style.left = x.toFixed(1) + 'px';
+    wave.style.top = y.toFixed(1) + 'px';
+    el.appendChild(wave);
+    const cleanup = () => { if (wave.parentNode) wave.remove(); };
+    wave.addEventListener('animationend', cleanup, { once: true });
+    setTimeout(cleanup, 520);
+  }
+
   function initLiquidLight() {
     if (prefersReducedMotion()) return;
-    const selector = '.glass-card, .ios-btn, .glass-pill-btn, .icon-glass-btn, .account-pill-btn, .opt-btn, .kpi-tile-interactive, .chapter-row-btn, .chip, .run-card';
+    const selector = '.glass-card, .ios-btn, .glass-pill-btn, .icon-glass-btn, .account-pill-btn, .opt-btn, .kpi-tile-interactive, .chapter-row-btn, .chip, .run-card, .nav-cell, .subject-rect-card, .study-cta-card';
     let pendingTarget = null;
     let lastEvent = null;
     let rafId = 0;
@@ -1425,10 +1663,17 @@
     let activePressed = null;
     document.addEventListener('pointerdown', (e) => {
       const fxOn = document.body.classList.contains('liquid-fx-on');
-      if (e.pointerType === 'touch' && !fxOn) return;
       const target = e.target && e.target.closest ? e.target.closest(selector) : null;
-      if (!target || (!fxOn && target.closest('.modal-backdrop'))) return;
-      applyPos(target, e);
+      if (!target) return;
+      if (e.pointerType !== 'touch' || fxOn) {
+        if (fxOn || !target.closest('.modal-backdrop')) {
+          applyPos(target, e);
+        }
+      }
+      spawnDropRipple(target, e.clientX, e.clientY);
+      if (!target.closest('.ios-switch-row') && !target.classList.contains('seg-btn') && !target.classList.contains('chip')) {
+        triggerFeedback('tap');
+      }
       activePressed = target;
       target.classList.add('is-pressing');
     }, { passive: true });
@@ -1452,59 +1697,144 @@
     try { localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light'); } catch (_) {}
   }
 
+  function getAudioCtx() {
+    if (!soundEnabled) return null;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      return audioCtx;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function playTone(ctx, startOffset, freqStart, freqEnd, durSec, peakGain, wave) {
+    const now = ctx.currentTime + startOffset;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = wave || 'sine';
+    osc.frequency.setValueAtTime(freqStart, now);
+    if (freqEnd !== freqStart) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + durSec);
+    }
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(peakGain, now + Math.min(0.006, durSec * 0.25));
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + durSec + 0.01);
+  }
+
+  function playSoundFx(kind) {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    try {
+      if (kind === 'tap') {
+        playTone(ctx, 0, 480, 720, 0.026, 0.042, 'sine');
+      } else if (kind === 'toggle') {
+        playTone(ctx, 0, 340, 610, 0.036, 0.052, 'sine');
+      } else if (kind === 'swipe') {
+        playTone(ctx, 0, 270, 430, 0.032, 0.030, 'sine');
+      } else if (kind === 'ok') {
+        playTone(ctx, 0, 523.25, 523.25, 0.085, 0.052, 'sine');
+        playTone(ctx, 0.048, 783.99, 783.99, 0.13, 0.055, 'sine');
+      } else if (kind === 'wrong') {
+        playTone(ctx, 0, 196, 128, 0.095, 0.055, 'triangle');
+      } else if (kind === 'morph') {
+        playTone(ctx, 0, 440, 660, 0.075, 0.042, 'sine');
+        playTone(ctx, 0.035, 659.25, 880, 0.11, 0.038, 'sine');
+      } else if (kind === 'done') {
+        playTone(ctx, 0, 523.25, 523.25, 0.08, 0.045, 'sine');
+        playTone(ctx, 0.055, 659.25, 659.25, 0.09, 0.048, 'sine');
+        playTone(ctx, 0.11, 783.99, 783.99, 0.16, 0.055, 'sine');
+      }
+    } catch (_) {}
+  }
+
+  function triggerHaptic(kind) {
+    if (!hapticEnabled || typeof navigator.vibrate !== 'function') return;
+    try {
+      if (kind === 'tap') navigator.vibrate(8);
+      else if (kind === 'toggle') navigator.vibrate(12);
+      else if (kind === 'swipe') navigator.vibrate(6);
+      else if (kind === 'ok') navigator.vibrate([10, 26, 14]);
+      else if (kind === 'wrong') navigator.vibrate(24);
+      else if (kind === 'morph') navigator.vibrate([8, 22, 10]);
+      else if (kind === 'done') navigator.vibrate([12, 28, 18]);
+    } catch (_) {}
+  }
+
+  function triggerFeedback(kind) {
+    playSoundFx(kind);
+    triggerHaptic(kind);
+  }
+
   function toggleTheme() {
     applyTheme(!document.documentElement.classList.contains('dark'));
     triggerPop($('btn-theme'), 'anim-spin');
+    triggerFeedback('toggle');
   }
 
   let liquidMorphTimer = 0;
   let liquidLensRaf = 0;
 
-  function animateLiquidLensing(enabled) {
+  function animateLiquidLensing(enabled, onDone) {
     if (liquidLensRaf) {
       cancelAnimationFrame(liquidLensRaf);
       liquidLensRaf = 0;
     }
     const specs = [
-      { el: $('lg-capsule-disp'), target: 22 },
+      { el: $('lg-capsule-disp'), target: 20 },
       { el: $('lg-slider-disp'), target: 14 },
-      { el: $('lg-droplet-disp'), target: 28 },
-      { el: $('lg-card-disp'), target: 14 }
+      { el: $('lg-droplet-disp'), target: 24 }
     ].filter((s) => s.el);
-    if (!specs.length || prefersReducedMotion() || !enabled) {
+    if (!specs.length || prefersReducedMotion()) {
       specs.forEach((s) => s.el.setAttribute('scale', enabled ? String(s.target) : '0'));
+      if (onDone) onDone();
       return;
     }
-    const dur = 480;
+    const dur = enabled ? 480 : 280;
     const t0 = performance.now();
     const tick = (now) => {
       const p = Math.min(1, (now - t0) / dur);
-      const ease = 1 - Math.pow(1 - p, 3);
+      const ease = enabled ? (1 - Math.pow(1 - p, 3)) : Math.pow(1 - p, 2);
       specs.forEach((s) => s.el.setAttribute('scale', (s.target * ease).toFixed(1)));
       if (p < 1) {
         liquidLensRaf = requestAnimationFrame(tick);
       } else {
         liquidLensRaf = 0;
+        if (onDone) onDone();
       }
     };
-    specs.forEach((s) => s.el.setAttribute('scale', '0'));
+    specs.forEach((s) => s.el.setAttribute('scale', enabled ? '0' : String(s.target)));
     liquidLensRaf = requestAnimationFrame(tick);
   }
 
   function applyLiquidFx(enabled, animateTransform) {
+    clearTimeout(liquidMorphTimer);
+    document.body.classList.remove('liquid-fx-morphing', 'liquid-fx-unmorphing');
     if (animateTransform && !prefersReducedMotion()) {
-      document.body.classList.remove('liquid-fx-morphing');
       void document.body.offsetWidth;
-      document.body.classList.add('liquid-fx-morphing');
-      clearTimeout(liquidMorphTimer);
-      liquidMorphTimer = setTimeout(() => {
-        document.body.classList.remove('liquid-fx-morphing');
-      }, 680);
-      animateLiquidLensing(enabled);
+      if (enabled) {
+        document.body.classList.add('liquid-fx-on', 'liquid-fx-morphing');
+        liquidMorphTimer = setTimeout(() => {
+          document.body.classList.remove('liquid-fx-morphing');
+        }, 680);
+        animateLiquidLensing(true);
+      } else {
+        document.body.classList.add('liquid-fx-on', 'liquid-fx-unmorphing');
+        animateLiquidLensing(false, () => {
+          document.body.classList.remove('liquid-fx-unmorphing', 'liquid-fx-on');
+          requestAnimationFrame(() => syncAllSegmentedThumbs(true));
+        });
+      }
     } else {
+      document.body.classList.toggle('liquid-fx-on', enabled);
       animateLiquidLensing(enabled);
     }
-    document.body.classList.toggle('liquid-fx-on', enabled);
     const btn = $('btn-liquid-fx');
     if (btn) {
       btn.classList.toggle('is-fx-active', enabled);
@@ -1518,6 +1848,7 @@
     const next = !document.body.classList.contains('liquid-fx-on');
     applyLiquidFx(next, true);
     triggerPop($('btn-liquid-fx'), 'anim-pop');
+    triggerFeedback('morph');
   }
 
   // ---------------- OFFLINE / API LAYER ----------------
@@ -1791,15 +2122,26 @@
 
   function updateAccountButton() {
     const loggedIn = Boolean(appState.user);
+    const btn = $('btn-account');
     $('ic-user').classList.toggle('hidden', loggedIn);
     $('account-avatar').classList.toggle('hidden', !loggedIn);
-    $('account-sync-dot').classList.toggle('hidden', !loggedIn);
+    $('account-btn-label').classList.toggle('hidden', loggedIn);
+    $('account-sync-dot').classList.add('hidden');
+    if (btn) btn.classList.toggle('is-logged-compact', loggedIn);
     if (loggedIn) {
       const name = appState.user.username || 'U';
       renderAvatarEl($('account-avatar'), appState.user);
       $('account-btn-label').textContent = name;
+      if (btn) {
+        btn.setAttribute('aria-label', 'Cont: ' + name);
+        btn.setAttribute('title', name);
+      }
     } else {
       $('account-btn-label').textContent = 'Cont';
+      if (btn) {
+        btn.setAttribute('aria-label', 'Cont utilizator');
+        btn.removeAttribute('title');
+      }
     }
   }
 
@@ -1965,7 +2307,7 @@
 
   function handleBack() {
     if (appState.view === 'quiz' && appState.activeSession && appState.activeSession.mode === 'exam' && appState.activeSession.runMode === 'exam' && !appState.activeSession.finished) {
-      openExamExitModal();
+      openExamExitModal($('btn-nav-back'));
       return;
     }
     if (appState.view === 'chapters' || appState.view === 'quiz' || appState.view === 'summary' || appState.view === 'study') {
@@ -2108,6 +2450,7 @@
     }
     const bottomCard = bottom.querySelector('.hub-bottom-card');
     if (bottomCard) bottomCard.setAttribute('data-scroll-fx', '1');
+    appendPwaInstallCard(bottom);
     if (!skipBubbles) {
       cascadeBubbles(stack, '.subject-rect-card');
       cascadeBubbles(bottom, '.hub-bottom-card, .hub-bottom-card .run-card');
@@ -2256,6 +2599,7 @@
       appState.randomCount = s.counts[0];
     }
     const chipsEl = $('random-count-chips');
+    chipsEl.className = 'chip-row chip-row-loupe';
     chipsEl.innerHTML = '';
     s.counts.forEach((cnt) => {
       const b = document.createElement('button');
@@ -2266,11 +2610,16 @@
         appState.randomCount = cnt;
         chipsEl.querySelectorAll('.chip').forEach((c) => c.classList.remove('active'));
         b.classList.add('active');
+        syncChipRowLoupe(chipsEl, false);
         triggerPop(b, 'anim-pop');
+        triggerFeedback('toggle');
         syncModeUI();
       });
       chipsEl.appendChild(b);
     });
+    initChipRowDrag(chipsEl);
+    syncChipRowLoupe(chipsEl, true);
+    requestAnimationFrame(() => syncChipRowLoupe(chipsEl, true));
 
     syncModeUI();
 
@@ -2638,6 +2987,7 @@
       badEl.textContent = '✗ ' + bad;
       if (meta && typeof meta.justPicked === 'number') {
         triggerPop(meta.justPicked === item.correctIdx ? okEl : badEl, 'anim-pop');
+        triggerFeedback(meta.justPicked === item.correctIdx ? 'ok' : 'wrong');
       }
     }
 
@@ -2838,6 +3188,7 @@
       }
     }
     ses.finished = true;
+    triggerFeedback('done');
     if (!$('exam-exit-backdrop').classList.contains('hidden')) closeExamExitModal();
     stopQuizTimer();
     closeMapSheet();
@@ -3363,6 +3714,7 @@
 
     function animateStep(dir, swapCallback, startDx) {
       resetSwipeState();
+      triggerFeedback('swipe');
       if (prefersReducedMotion()) { swapCallback(); resetCardStyle(); return; }
       if (animating) {
         if (exitTimer) { clearTimeout(exitTimer); exitTimer = null; }
@@ -3600,10 +3952,30 @@
     backdropCloseStates.delete(el);
   }
 
-  function openBackdrop(el) {
+  function openBackdrop(el, launchElement) {
     if (!el) return;
     cancelBackdropClose(el);
     backdropSeq++;
+    const card = el.querySelector('.glass-modal, .glass-sheet');
+    if (card) {
+      if (launchElement && typeof launchElement.getBoundingClientRect === 'function') {
+        const rect = launchElement.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const cx = rect.left + rect.width * 0.5;
+          const cy = rect.top + rect.height * 0.5;
+          const ox = Math.max(-220, Math.min(220, cx - window.innerWidth * 0.5));
+          const oy = Math.max(-220, Math.min(220, cy - window.innerHeight * 0.5));
+          card.style.setProperty('--modal-ox', ox.toFixed(1) + 'px');
+          card.style.setProperty('--modal-oy', oy.toFixed(1) + 'px');
+        } else {
+          card.style.removeProperty('--modal-ox');
+          card.style.removeProperty('--modal-oy');
+        }
+      } else {
+        card.style.removeProperty('--modal-ox');
+        card.style.removeProperty('--modal-oy');
+      }
+    }
     el.classList.remove('hidden', 'is-closing');
     void el.offsetWidth;
     el.classList.add('is-open');
@@ -3647,10 +4019,10 @@
     el.addEventListener('transitionend', onEnd);
   }
 
-  function openMapSheet() {
+  function openMapSheet(launchElement) {
     cascadeBubbles($('nav-grid-mobile'), '.nav-cell');
     cascadeBubbles($('sheet-backdrop'), '#btn-close-sheet, #btn-finish-mobile');
-    openBackdrop($('sheet-backdrop'));
+    openBackdrop($('sheet-backdrop'), launchElement);
   }
   function closeMapSheet(instant) { closeBackdrop($('sheet-backdrop'), instant); }
 
@@ -3676,12 +4048,46 @@
     const color = mixed.join(', ');
     const currentX = examExitMaxTravel * p;
     const rightClip = Math.max(0, examExitMaxTravel - currentX);
+    const fxOn = document.body.classList.contains('liquid-fx-on');
+    const isDragging = slider.classList.contains('is-dragging');
+    const thumbScale = fxOn && isDragging ? ' scale3d(1.07, 0.95, 1)' : '';
 
-    thumb.style.transform = 'translate3d(' + currentX.toFixed(2) + 'px, 0, 0)';
-    thumb.style.backgroundColor = 'rgba(' + color + ', ' + (0.14 + 0.76 * p).toFixed(3) + ')';
+    thumb.style.transform = 'translate3d(' + currentX.toFixed(2) + 'px, 0, 0)' + thumbScale;
+    thumb.style.backgroundColor = fxOn
+      ? ('rgba(' + color + ', ' + (0.05 + 0.56 * p).toFixed(3) + ')')
+      : ('rgba(' + color + ', ' + (0.14 + 0.76 * p).toFixed(3) + ')');
     thumb.style.borderColor = p === 0
       ? 'var(--exam-exit-glass-border)'
-      : 'rgba(' + examExitColors.red.join(', ') + ', ' + (0.52 * p).toFixed(3) + ')';
+      : 'rgba(' + examExitColors.red.join(', ') + ', ' + (0.58 * p).toFixed(3) + ')';
+    let loupeWrap = thumb.querySelector('.exam-exit-loupe-wrap');
+    const exitLabelEl = $('exam-exit-label');
+    if (!loupeWrap && exitLabelEl) {
+      loupeWrap = document.createElement('span');
+      loupeWrap.className = 'exam-exit-loupe-wrap';
+      loupeWrap.setAttribute('aria-hidden', 'true');
+      const loupeText = document.createElement('span');
+      loupeText.className = 'exam-exit-loupe-text';
+      loupeText.textContent = exitLabelEl.textContent;
+      loupeWrap.appendChild(loupeText);
+      thumb.insertBefore(loupeWrap, thumb.firstChild);
+    }
+    if (loupeWrap && exitLabelEl) {
+      const thumbLeft = thumb.offsetLeft + currentX;
+      const thumbRight = thumbLeft + thumb.offsetWidth;
+      const labelLeft = exitLabelEl.offsetLeft;
+      const maskL = Math.max(0, thumbLeft - labelLeft);
+      const maskR = Math.max(0, thumbRight - labelLeft);
+      exitLabelEl.style.setProperty('--exit-loupe-l', maskL.toFixed(1) + 'px');
+      exitLabelEl.style.setProperty('--exit-loupe-r', maskR.toFixed(1) + 'px');
+
+      const labelLeftInThumbZero = labelLeft - thumb.offsetLeft;
+      const loupeText = loupeWrap.firstElementChild;
+      if (loupeText) {
+        loupeText.style.width = exitLabelEl.offsetWidth + 'px';
+        loupeText.style.transform = 'translate3d(' + (labelLeftInThumbZero - currentX).toFixed(1) + 'px, -50%, 0) scale3d(1.22, 1.22, 1)';
+      }
+      loupeWrap.style.opacity = String(Math.max(0, Math.min(0.95, 1 - p * 2.4)));
+    }
     fill.style.clipPath = 'inset(0 ' + rightClip.toFixed(2) + 'px 0 0 round 9999px)';
     fill.style.opacity = p <= 0.001 ? '0' : String(Math.min(1, p * 5));
     slider.style.setProperty('--exam-exit-glow-alpha', (0.82 * p).toFixed(3));
@@ -3695,7 +4101,7 @@
     slider.setAttribute('aria-valuetext', p > 0.9 ? 'Eliberează pentru a părăsi examenul' : 'Glisează spre Da');
   }
 
-  function openExamExitModal() {
+  function openExamExitModal(launchElement) {
     const ses = appState.activeSession;
     if (!ses || ses.finished || ses.mode !== 'exam' || ses.runMode !== 'exam') return;
     examExitColors = {
@@ -3704,7 +4110,7 @@
     };
     const slider = $('exam-exit-slider');
     slider.classList.remove('is-dragging');
-    openBackdrop($('exam-exit-backdrop'));
+    openBackdrop($('exam-exit-backdrop'), launchElement);
     examExitMaxTravel = Math.max(0, slider.clientWidth - $('exam-exit-thumb').offsetWidth - 8);
     setExamExitProgress(0);
   }
@@ -4011,7 +4417,7 @@
     closeBackdrop(backdrop, instant);
   }
 
-  function openAccountModal(defaultTab) {
+  function openAccountModal(defaultTab, launchElement) {
     if (defaultTab) setAuthTab(defaultTab);
     $('auth-error').classList.add('hidden');
     $('google-local-error').classList.add('hidden');
@@ -4040,7 +4446,7 @@
         '</div>';
       }).join('');
     }
-    openBackdrop($('account-backdrop'));
+    openBackdrop($('account-backdrop'), launchElement);
     syncAllSegmentedThumbs(true);
   }
 
@@ -4183,25 +4589,84 @@
     renderCurrentView(true);
   }
 
+  function openPrefsModal(launchElement) {
+    const sToggle = $('pref-sound-toggle');
+    const hToggle = $('pref-haptic-toggle');
+    if (sToggle) sToggle.checked = soundEnabled;
+    if (hToggle) hToggle.checked = hapticEnabled;
+    openBackdrop($('prefs-backdrop'), launchElement);
+  }
+  function closePrefsModal(instant) { closeBackdrop($('prefs-backdrop'), instant); }
+
+  function openInstallHelpModal(launchElement) {
+    const body = $('install-help-body');
+    const netlifyBtn = $('btn-open-netlify-pwa');
+    const isHttps = window.location.protocol === 'https:' || window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost';
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+    if (body) {
+      if (!isHttps) {
+        body.innerHTML =
+          '<p style="margin:0 0 8px;">Instalarea ca aplicație completă (fără bara Chrome <code>https://...</code>) funcționează doar de pe adresa securizată <strong>HTTPS</strong> (Netlify), nu de pe IP-ul local din Wi‑Fi.</p>' +
+          '<p style="margin:0;">Deschide <strong>java-grile.netlify.app</strong>, apoi apasă <em>Instalează aplicația</em> sau meniul Chrome (⋮) → <strong>Instalează aplicația</strong>.</p>';
+      } else if (isIos) {
+        body.innerHTML =
+          '<p style="margin:0;">Pe iPhone / iPad, deschide site-ul în <strong>Safari</strong>, apasă butonul <strong>Share</strong> (pătratul cu săgeată în sus) și alege <strong>Add to Home Screen</strong>.</p>';
+      } else {
+        body.innerHTML =
+          '<p style="margin:0 0 8px;">În <strong>Chrome</strong> sau <strong>Edge</strong>, deschide meniul browserului (<strong>⋮</strong> sau iconița de instalare din dreapta barei de adresă) și apasă <strong>Instalează aplicația</strong> / <strong>Adaugă pe ecranul principal</strong>.</p>' +
+          '<p style="margin:0;">După instalare se va deschide în fereastră proprie, fără bara cu URL.</p>';
+      }
+    }
+    if (netlifyBtn) netlifyBtn.classList.toggle('hidden', isHttps);
+    openBackdrop($('install-help-backdrop'), launchElement);
+  }
+  function closeInstallHelpModal(instant) { closeBackdrop($('install-help-backdrop'), instant); }
+
   // ---------------- BOOT ----------------
   function bindEvents() {
     $('btn-theme').addEventListener('click', toggleTheme);
     if ($('btn-liquid-fx')) $('btn-liquid-fx').addEventListener('click', toggleLiquidFx);
+    if ($('nav-brand')) $('nav-brand').addEventListener('click', () => openPrefsModal($('nav-brand')));
+    if ($('btn-close-prefs')) $('btn-close-prefs').addEventListener('click', () => closePrefsModal());
+    if ($('prefs-backdrop')) $('prefs-backdrop').addEventListener('click', (e) => { if (e.target === $('prefs-backdrop')) closePrefsModal(); });
+    if ($('pref-sound-toggle')) {
+      $('pref-sound-toggle').addEventListener('change', (e) => {
+        soundEnabled = Boolean(e.target.checked);
+        try { localStorage.setItem(SOUND_KEY, soundEnabled ? '1' : '0'); } catch (_) {}
+        if (soundEnabled) playSoundFx('ok');
+      });
+    }
+    if ($('pref-haptic-toggle')) {
+      $('pref-haptic-toggle').addEventListener('change', (e) => {
+        hapticEnabled = Boolean(e.target.checked);
+        try { localStorage.setItem(HAPTIC_KEY, hapticEnabled ? '1' : '0'); } catch (_) {}
+        if (hapticEnabled) triggerHaptic('ok');
+      });
+    }
+    if ($('btn-close-install-help')) $('btn-close-install-help').addEventListener('click', () => closeInstallHelpModal());
+    if ($('btn-dismiss-install-help')) $('btn-dismiss-install-help').addEventListener('click', () => closeInstallHelpModal());
+    if ($('install-help-backdrop')) $('install-help-backdrop').addEventListener('click', (e) => { if (e.target === $('install-help-backdrop')) closeInstallHelpModal(); });
+    document.addEventListener('change', (e) => {
+      const inp = e.target;
+      if (inp && inp.id !== 'pref-sound-toggle' && inp.id !== 'pref-haptic-toggle' && inp.closest && inp.closest('.ios-switch-row')) {
+        triggerFeedback('toggle');
+      }
+    });
     $('btn-nav-back').addEventListener('click', handleBack);
     bindExamExitSlider();
     $('btn-close-exam-exit').addEventListener('click', () => closeExamExitModal());
     $('exam-exit-backdrop').addEventListener('click', (e) => {
       if (e.target === $('exam-exit-backdrop')) closeExamExitModal();
     });
-    $('btn-account').addEventListener('click', () => openAccountModal('login'));
+    $('btn-account').addEventListener('click', () => openAccountModal('login', $('btn-account')));
     $('btn-close-account').addEventListener('click', () => closeAccountModal());
     $('account-backdrop').addEventListener('click', (e) => { if (e.target === $('account-backdrop')) closeAccountModal(); });
     $('btn-close-kpi').addEventListener('click', () => closeKpiModal());
     $('kpi-backdrop').addEventListener('click', (e) => { if (e.target === $('kpi-backdrop')) closeKpiModal(); });
     bindHubScrollMotion();
 
-    $('auth-tab-login').addEventListener('click', () => setAuthTab('login'));
-    $('auth-tab-register').addEventListener('click', () => setAuthTab('register'));
+    $('auth-tab-login').addEventListener('click', () => { setAuthTab('login'); triggerFeedback('toggle'); });
+    $('auth-tab-register').addEventListener('click', () => { setAuthTab('register'); triggerFeedback('toggle'); });
     $('auth-form').addEventListener('submit', handleAuthSubmit);
     $('btn-google-login').addEventListener('click', handleGoogleLoginClick);
     $('btn-google-local-back').addEventListener('click', () => {
@@ -4216,8 +4681,8 @@
       inp.type = inp.type === 'password' ? 'text' : 'password';
     });
 
-    $('seg-practice').addEventListener('click', () => { appState.evalMode = 'practice'; syncModeUI(); });
-    $('seg-exam').addEventListener('click', () => { appState.evalMode = 'exam'; syncModeUI(); });
+    $('seg-practice').addEventListener('click', () => { appState.evalMode = 'practice'; syncModeUI(); triggerFeedback('toggle'); });
+    $('seg-exam').addEventListener('click', () => { appState.evalMode = 'exam'; syncModeUI(); triggerFeedback('toggle'); });
     $('btn-start-random').addEventListener('click', startRandom);
     $('btn-start-wrong').addEventListener('click', startSavedWrong);
     $('btn-open-study').addEventListener('click', () => openStudy($('btn-open-study')));
@@ -4252,8 +4717,8 @@
       const sourceSnap = captureCardShellMorph($('view-summary'));
       closeViewToSubject(sourceSnap, getSubjectReturnTarget('summary', appState.activeSession));
     });
-    $('rev-filter-wrong').addEventListener('click', () => renderReview('wrong'));
-    $('rev-filter-all').addEventListener('click', () => renderReview('all'));
+    $('rev-filter-wrong').addEventListener('click', () => { renderReview('wrong'); triggerFeedback('toggle'); });
+    $('rev-filter-all').addEventListener('click', () => { renderReview('all'); triggerFeedback('toggle'); });
 
     $('study-search').addEventListener('input', renderStudyChapters);
     $('study-only-code').addEventListener('change', renderStudyChapters);
@@ -4370,6 +4835,71 @@
     });
   }
 
+  let deferredInstallPrompt = null;
+
+  function isStandalonePwa() {
+    try {
+      return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function appendPwaInstallCard(bottom) {
+    if (!bottom || IS_FILE || isStandalonePwa()) return;
+    const prev = $('pwa-install-card');
+    if (prev) prev.remove();
+    const card = document.createElement('div');
+    card.id = 'pwa-install-card';
+    card.className = 'glass-card guest-cta-card hub-bottom-card';
+    card.style.marginTop = '12px';
+    card.setAttribute('data-scroll-fx', '1');
+    card.innerHTML =
+      '<div>' +
+        '<div class="card-title">Aplicație pe ecran (fără bară de browser)</div>' +
+        '<div class="muted-text-sm" id="pwa-install-desc">Instalează Platforma Grile direct pe telefon sau PC pentru ecran complet și acces rapid offline.</div>' +
+      '</div>' +
+      '<button type="button" class="ios-btn ios-btn-secondary ios-btn-sm" id="btn-install-pwa">Instalează aplicația</button>';
+    bottom.appendChild(card);
+
+    const installBtn = $('btn-install-pwa');
+    installBtn.addEventListener('click', async () => {
+      triggerFeedback('tap');
+      if (deferredInstallPrompt) {
+        try {
+          deferredInstallPrompt.prompt();
+          const res = await deferredInstallPrompt.userChoice;
+          deferredInstallPrompt = null;
+          if (res && res.outcome === 'accepted') {
+            card.remove();
+          }
+        } catch (_) {
+          openInstallHelpModal(installBtn);
+        }
+        return;
+      }
+      openInstallHelpModal(installBtn);
+    });
+  }
+
+  function initPwaSupport() {
+    if (IS_FILE) return;
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      const bottom = $('hub-bottom');
+      if (bottom && !$('pwa-install-card')) appendPwaInstallCard(bottom);
+    });
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      const card = $('pwa-install-card');
+      if (card) card.remove();
+    });
+  }
+
   applyTheme(document.documentElement.classList.contains('dark'));
   initLiquidLensSvgMaps();
   applyLiquidFx((() => { try { return localStorage.getItem(LIQUID_FX_KEY) !== '0'; } catch (_) { return true; } })(), false);
@@ -4377,6 +4907,7 @@
   initLiquidLight();
   bindEvents();
   initSegmentedDrag();
+  initPwaSupport();
   renderHub();
   initSession();
 })();

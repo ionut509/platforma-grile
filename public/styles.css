@@ -340,8 +340,22 @@ html.dark .topbar.glass-nav {
   -webkit-backdrop-filter: var(--blur-clear);
   border: 1px solid var(--glass-outline);
   box-shadow: var(--shadow-chrome);
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
   overflow: hidden;
   transition: transform 0.3s var(--spring-liquid), background 0.25s ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .brand-lockup:hover {
+    background: var(--glass-hover-bg);
+    transform: translateY(-1.5px) scale(1.02);
+  }
+}
+.brand-lockup:active {
+  transform: scale(0.95);
+  transition-duration: 0.1s;
 }
 .brand-dot {
   width: 11px;
@@ -417,6 +431,20 @@ html.dark .topbar.glass-nav {
   padding: 4px 15px 4px 11px;
   white-space: nowrap;
   max-width: 176px;
+}
+.account-pill-btn.is-logged-compact {
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  min-height: 42px;
+  padding: 0;
+  gap: 0;
+  border-radius: 50%;
+}
+.account-pill-btn.is-logged-compact .avatar-circle {
+  width: 30px;
+  height: 30px;
+  font-size: 13px;
 }
 #account-label {
   min-width: 0;
@@ -1120,6 +1148,7 @@ html:not(.dark) .ios-switch::after {
   padding: 11px 22px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--glass-outline);
+  color: var(--text);
   backdrop-filter: var(--blur-glass);
   -webkit-backdrop-filter: var(--blur-glass);
   font-size: 15px;
@@ -1900,8 +1929,8 @@ html.dark .modal-backdrop {
   border-radius: var(--radius-sheet);
   padding: 22px;
   opacity: 0;
-  transform: translate3d(0, 8px, 0) scale(0.92);
-  transition: transform 170ms cubic-bezier(0.32, 0.72, 0, 1), opacity 170ms ease-out;
+  transform: translate3d(calc(var(--modal-ox, 0px) * 0.34), calc(var(--modal-oy, 10px) * 0.34), 0) scale(0.88);
+  transition: transform 200ms cubic-bezier(0.32, 0.72, 0, 1), opacity 170ms ease-out;
   will-change: transform, opacity;
 }
 .glass-modal::-webkit-scrollbar,
@@ -1915,13 +1944,13 @@ html.dark .modal-backdrop {
 .glass-sheet {
   max-width: 560px;
   border-radius: var(--radius-sheet);
-  transform: translate3d(0, 8px, 0) scale(0.92);
+  transform: translate3d(calc(var(--modal-ox, 0px) * 0.28), calc(var(--modal-oy, 14px) * 0.28), 0) scale(0.90);
 }
 .modal-backdrop.is-open .glass-modal,
 .modal-backdrop.is-open .glass-sheet {
   opacity: 1;
   transform: translate3d(0, 0, 0) scale(1);
-  transition: transform 250ms cubic-bezier(0.2, 1.16, 0.34, 1), opacity 180ms ease-out;
+  transition: transform 290ms cubic-bezier(0.22, 1.22, 0.36, 1), opacity 190ms ease-out;
 }
 .sheet-handle {
   width: 40px;
@@ -2705,7 +2734,7 @@ html:not(.dark) body.liquid-fx-on .chip::before {
   );
 }
 
-/* 3D Liquid Glass Cards & Panels — Crisp Translucent Glass (no muddy fog) */
+/* 3D Liquid Glass Cards & Panels — Crisp Translucent Glass (no corner smear) */
 body.liquid-fx-on .glass-card,
 body.liquid-fx-on .subject-rect-card,
 body.liquid-fx-on .study-cta-card,
@@ -2713,8 +2742,8 @@ body.liquid-fx-on .chapter-row-btn,
 body.liquid-fx-on .kpi-tile,
 body.liquid-fx-on .exp-box {
   background: linear-gradient(160deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.015) 55%, rgba(255, 255, 255, 0.035) 100%);
-  backdrop-filter: url(#lg-card-lens) blur(5px) saturate(165%);
-  -webkit-backdrop-filter: blur(8px) saturate(165%);
+  backdrop-filter: blur(14px) saturate(175%);
+  -webkit-backdrop-filter: blur(14px) saturate(175%);
   box-shadow:
     0 18px 40px rgba(0, 0, 0, 0.36),
     inset 0 1.5px 2px rgba(255, 255, 255, 0.30),
@@ -2732,41 +2761,66 @@ html:not(.dark) body.liquid-fx-on .kpi-tile {
     inset 0 -1.5px 3px rgba(255, 255, 255, 0.55);
 }
 
-/* 3D Crystal Water-Drop Buttons — Mostly Transparent with Concentrated Specular Rim */
+/* 3D Crystal Water-Drop Buttons — Twin Studio Caustics & Mostly Transparent */
 body.liquid-fx-on .ios-btn,
 body.liquid-fx-on .glass-pill-btn,
 body.liquid-fx-on .account-pill-btn,
+body.liquid-fx-on .brand-lockup,
 body.liquid-fx-on .chip,
 body.liquid-fx-on .opt-btn {
   background:
-    radial-gradient(110% 55% at 28% 8%, rgba(255, 255, 255, 0.20), transparent 46%),
-    rgba(255, 255, 255, 0.032);
-  backdrop-filter: url(#lg-capsule-lens) saturate(175%) brightness(1.06);
-  -webkit-backdrop-filter: blur(2px) saturate(175%);
+    radial-gradient(68% 42% at 24% 12%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.08) 42%, transparent 72%),
+    radial-gradient(40% 30% at 78% 88%, rgba(160, 230, 255, 0.14) 0%, transparent 72%),
+    rgba(255, 255, 255, 0.030);
+  backdrop-filter: url(#lg-capsule-lens) saturate(180%) brightness(1.06);
+  -webkit-backdrop-filter: blur(2px) saturate(180%);
   box-shadow:
-    0 8px 22px rgba(0, 0, 0, 0.28),
-    inset 0 1.5px 2px rgba(255, 255, 255, 0.62),
-    inset 1.5px 0 2px rgba(255, 255, 255, 0.26),
-    inset 0 -1.5px 2px rgba(255, 255, 255, 0.28),
-    inset 0 -3px 5px rgba(0, 0, 0, 0.16);
+    0 12px 28px -4px rgba(0, 0, 0, 0.34),
+    0 3px 8px rgba(0, 0, 0, 0.20),
+    inset 0 1.5px 2.5px rgba(255, 255, 255, 0.72),
+    inset 1.5px 0 2px rgba(255, 255, 255, 0.30),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.32),
+    inset 0 -3px 6px rgba(0, 0, 0, 0.18);
   transition:
-    transform 300ms cubic-bezier(0.22, 1.32, 0.36, 1),
+    transform 340ms cubic-bezier(0.22, 1.38, 0.36, 1),
     box-shadow 260ms ease,
     border-color 220ms ease;
 }
-html:not(.dark) body.liquid-fx-on .ios-btn:not(.ios-btn-primary):not(.ios-btn-danger),
+body.liquid-fx-on .pill-tag,
+body.liquid-fx-on .hud-pill {
+  background:
+    radial-gradient(80% 50% at 24% 14%, rgba(255, 255, 255, 0.22), transparent 60%),
+    rgba(255, 255, 255, 0.032);
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.22),
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.45),
+    inset 0 -1px 1.5px rgba(255, 255, 255, 0.16);
+}
+html:not(.dark) body.liquid-fx-on .pill-tag,
+html:not(.dark) body.liquid-fx-on .hud-pill {
+  background:
+    radial-gradient(80% 50% at 24% 14%, rgba(255, 255, 255, 0.76), transparent 62%),
+    rgba(255, 255, 255, 0.20);
+  box-shadow:
+    0 4px 12px rgba(10, 35, 80, 0.08),
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.96);
+}
+html:not(.dark) body.liquid-fx-on .ios-btn:not(.ios-btn-primary):not(.ios-btn-danger):not(.ios-btn-exam-red),
 html:not(.dark) body.liquid-fx-on .glass-pill-btn,
 html:not(.dark) body.liquid-fx-on .account-pill-btn,
+html:not(.dark) body.liquid-fx-on .brand-lockup,
 html:not(.dark) body.liquid-fx-on .chip:not(.active),
 html:not(.dark) body.liquid-fx-on .opt-btn:not(.selected):not(.correct):not(.wrong) {
   background:
-    radial-gradient(110% 55% at 28% 8%, rgba(255, 255, 255, 0.56), transparent 50%),
-    rgba(255, 255, 255, 0.14);
+    radial-gradient(68% 42% at 24% 12%, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.16) 46%, transparent 74%),
+    radial-gradient(40% 30% at 78% 88%, rgba(120, 200, 255, 0.14) 0%, transparent 72%),
+    rgba(255, 255, 255, 0.13);
   box-shadow:
-    0 8px 20px rgba(10, 35, 80, 0.10),
-    inset 0 1.5px 2px rgba(255, 255, 255, 0.98),
-    inset 1.5px 0 2px rgba(255, 255, 255, 0.65),
-    inset 0 -1.5px 2px rgba(255, 255, 255, 0.78),
+    0 10px 24px -4px rgba(10, 45, 110, 0.13),
+    0 3px 8px rgba(0, 122, 255, 0.06),
+    inset 0 1.5px 2px rgba(255, 255, 255, 1),
+    inset 1.5px 0 2px rgba(255, 255, 255, 0.70),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.82),
     inset 0 -3px 5px rgba(10, 40, 95, 0.06);
 }
 
@@ -2906,8 +2960,8 @@ body.liquid-fx-on .nav-cell:active,
 body.liquid-fx-on .opt-btn:active:not(:disabled),
 body.liquid-fx-on .ios-btn.is-pressing,
 body.liquid-fx-on .opt-btn.is-pressing {
-  transform: scale3d(1.055, 0.935, 1) !important;
-  transition: transform 110ms cubic-bezier(0.22, 1.35, 0.36, 1) !important;
+  transform: scale3d(1.032, 0.955, 1) !important;
+  transition: transform 95ms cubic-bezier(0.22, 1.38, 0.36, 1) !important;
 }
 
 body.liquid-fx-on .opt-btn.selected,
@@ -2971,14 +3025,15 @@ html:not(.dark) body.liquid-fx-on .seg-btn.active {
 /* Layer 2: Crystal-Clear 3D Water-Drop Loupe Lens with dynamic 1.18x text magnification */
 body.liquid-fx-on .seg-thumb {
   z-index: 2;
-  top: 1px;
-  bottom: 1px;
+  top: 3px;
+  bottom: 3px;
   overflow: hidden;
   background:
-    radial-gradient(110% 55% at 28% 8%, rgba(255, 255, 255, 0.22), transparent 46%),
+    radial-gradient(68% 42% at 24% 12%, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.08) 42%, transparent 72%),
+    radial-gradient(40% 30% at 78% 88%, rgba(160, 230, 255, 0.14) 0%, transparent 72%),
     rgba(255, 255, 255, 0.032);
-  backdrop-filter: url(#lg-capsule-lens) saturate(175%) brightness(1.06);
-  -webkit-backdrop-filter: blur(2px) saturate(175%);
+  backdrop-filter: url(#lg-slider-lens) saturate(180%) brightness(1.07);
+  -webkit-backdrop-filter: blur(2px) saturate(180%);
   box-shadow:
     0 8px 22px rgba(0, 0, 0, 0.30),
     inset 0 1.5px 2px rgba(255, 255, 255, 0.68),
@@ -3067,6 +3122,264 @@ body.liquid-fx-on .ios-switch-row input:checked + .ios-switch::after {
 }
 body.liquid-fx-on .ios-switch-row:not(.locked):active input:checked + .ios-switch::after {
   transform: translateX(16px);
+}
+
+/* ==========================================================
+   BOTH MODES: TAP-ORIGIN WATER-DROP WAVE, CHIP LOUPE & EXIT LOUPE
+   ========================================================== */
+.ios-btn,
+.opt-btn,
+.chip,
+.glass-pill-btn,
+.icon-glass-btn,
+.account-pill-btn,
+.brand-lockup,
+.pill-tag,
+.nav-cell {
+  overflow: hidden;
+  overflow: clip;
+}
+
+@keyframes tapDropWaveStd {
+  0% {
+    opacity: 0.44;
+    transform: translate3d(-50%, -50%, 0) scale(0.08);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(1.65);
+  }
+}
+
+@keyframes tapDropWaveLiquid {
+  0% {
+    opacity: 0.78;
+    transform: translate3d(-50%, -50%, 0) scale(0.06);
+  }
+  55% {
+    opacity: 0.42;
+    transform: translate3d(-50%, -50%, 0) scale(1.12);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(1.75);
+  }
+}
+
+.tap-drop-wave {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 4;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.08) 48%, transparent 72%);
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  animation: tapDropWaveStd 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+html:not(.dark) .tap-drop-wave {
+  background: radial-gradient(circle, rgba(0, 122, 255, 0.14) 0%, rgba(255, 255, 255, 0.42) 50%, transparent 74%);
+  border-color: rgba(0, 122, 255, 0.26);
+}
+body.liquid-fx-on .tap-drop-wave {
+  background: radial-gradient(circle, transparent 34%, rgba(160, 230, 255, 0.22) 56%, rgba(255, 255, 255, 0.48) 68%, transparent 76%);
+  border: 1.5px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 0 12px rgba(90, 200, 250, 0.30);
+  animation: tapDropWaveLiquid 430ms cubic-bezier(0.22, 1.06, 0.36, 1) forwards;
+}
+
+/* Smooth Exit Transition when turning Liquid Glass OFF */
+body.liquid-fx-unmorphing .ios-btn,
+body.liquid-fx-unmorphing .glass-pill-btn,
+body.liquid-fx-unmorphing .icon-glass-btn,
+body.liquid-fx-unmorphing .account-pill-btn,
+body.liquid-fx-unmorphing .opt-btn,
+body.liquid-fx-unmorphing .chip,
+body.liquid-fx-unmorphing .nav-cell,
+body.liquid-fx-unmorphing .seg-thumb,
+body.liquid-fx-unmorphing .chip-thumb,
+body.liquid-fx-unmorphing .glass-card {
+  transition: background 260ms ease, box-shadow 260ms ease, border-color 260ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Gliding Chip Loupe Rail (#random-count-chips) in BOTH Modes */
+.chip-row-loupe {
+  position: relative;
+  isolation: isolate;
+}
+.chip-row-loupe .chip {
+  position: relative;
+  z-index: 1;
+}
+.chip-row-loupe .chip.active {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+.chip-row-loupe .chip.active::before {
+  opacity: 0 !important;
+}
+.chip-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, rgba(64, 156, 255, 0.94) 0%, rgba(10, 132, 255, 0.90) 100%);
+  box-shadow: 0 8px 22px rgba(10, 132, 255, 0.40), inset 0 1px 0 rgba(255, 255, 255, 0.50);
+  pointer-events: none;
+  overflow: hidden;
+  transition: box-shadow 220ms ease;
+}
+.chip-thumb.no-anim {
+  transition: none !important;
+}
+.chip-loupe-track {
+  display: none;
+}
+
+body.liquid-fx-on .chip-row-loupe .chip {
+  z-index: 1;
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    #000 0px,
+    #000 var(--chip-loupe-l, 0px),
+    transparent var(--chip-loupe-l, 0px),
+    transparent var(--chip-loupe-r, 0px),
+    #000 var(--chip-loupe-r, 0px),
+    #000 100%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    #000 0px,
+    #000 var(--chip-loupe-l, 0px),
+    transparent var(--chip-loupe-l, 0px),
+    transparent var(--chip-loupe-r, 0px),
+    #000 var(--chip-loupe-r, 0px),
+    #000 100%
+  );
+}
+body.liquid-fx-on .chip-row-loupe .chip-thumb {
+  z-index: 2;
+  background:
+    radial-gradient(100% 85% at 50% 50%, rgba(10, 132, 255, 0.34) 0%, rgba(10, 132, 255, 0.62) 92%);
+  backdrop-filter: url(#lg-capsule-lens) saturate(185%) brightness(1.08);
+  -webkit-backdrop-filter: blur(2px) saturate(185%);
+  box-shadow:
+    0 8px 22px rgba(10, 132, 255, 0.30),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.78),
+    inset 1.5px 0 2px rgba(130, 225, 255, 0.34),
+    inset 0 -1.5px 2px rgba(140, 220, 255, 0.40);
+}
+body.liquid-fx-on .chip-row-loupe .chip-loupe-track {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+  will-change: transform;
+}
+body.liquid-fx-on .chip-row-loupe .chip-loupe-item {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  transform: scale3d(1.14, 1.14, 1);
+  transform-origin: center center;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.30);
+}
+
+/* Dynamic Magnifying Water-Drop Knob on Exam Exit Slider & Popups Liquid Glass */
+body.liquid-fx-on .glass-modal,
+body.liquid-fx-on .glass-sheet,
+body.liquid-fx-on .exam-exit-modal {
+  background: linear-gradient(155deg, rgba(20, 24, 34, 0.62) 0%, rgba(10, 12, 18, 0.50) 100%);
+  backdrop-filter: blur(22px) saturate(185%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  border-color: rgba(255, 255, 255, 0.20);
+  box-shadow:
+    0 26px 64px rgba(0, 0, 0, 0.54),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.42),
+    inset 1.5px 0 2px rgba(120, 220, 255, 0.18),
+    inset 0 -1.5px 3px rgba(255, 255, 255, 0.12);
+}
+html:not(.dark) body.liquid-fx-on .glass-modal,
+html:not(.dark) body.liquid-fx-on .glass-sheet,
+html:not(.dark) body.liquid-fx-on .exam-exit-modal {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.52) 0%, rgba(242, 247, 255, 0.34) 100%);
+  border-color: rgba(255, 255, 255, 0.90);
+  box-shadow:
+    0 22px 54px rgba(10, 35, 80, 0.16),
+    inset 0 1.5px 2px rgba(255, 255, 255, 1),
+    inset 0 -1.5px 3px rgba(255, 255, 255, 0.72);
+}
+body.liquid-fx-on .exam-exit-slider {
+  background: rgba(255, 255, 255, 0.035);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.36), inset 0 -1px 0 rgba(255, 255, 255, 0.12);
+}
+html:not(.dark) body.liquid-fx-on .exam-exit-slider {
+  background: rgba(15, 25, 45, 0.045);
+  border-color: rgba(15, 25, 45, 0.10);
+  box-shadow: inset 0 2px 5px rgba(10, 35, 80, 0.08);
+}
+body.liquid-fx-on .exam-exit-label {
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    #000 0px,
+    #000 var(--exit-loupe-l, 0px),
+    transparent var(--exit-loupe-l, 0px),
+    transparent var(--exit-loupe-r, 0px),
+    #000 var(--exit-loupe-r, 0px),
+    #000 100%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    #000 0px,
+    #000 var(--exit-loupe-l, 0px),
+    transparent var(--exit-loupe-l, 0px),
+    transparent var(--exit-loupe-r, 0px),
+    #000 var(--exit-loupe-r, 0px),
+    #000 100%
+  );
+}
+.exam-exit-loupe-wrap {
+  display: none;
+}
+body.liquid-fx-on .exam-exit-thumb {
+  overflow: hidden;
+  backdrop-filter: url(#lg-droplet-lens) saturate(190%) brightness(1.08);
+  -webkit-backdrop-filter: blur(2px) saturate(185%);
+  box-shadow:
+    0 10px 24px rgba(0, 0, 0, 0.34),
+    inset 0 2px 3px rgba(255, 255, 255, 0.90),
+    inset 1.5px 0 2px rgba(120, 220, 255, 0.34),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.38);
+}
+body.liquid-fx-on .exam-exit-thumb svg {
+  position: relative;
+  z-index: 2;
+}
+body.liquid-fx-on .exam-exit-loupe-wrap {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  display: block;
+  pointer-events: none;
+  z-index: 1;
+}
+body.liquid-fx-on .exam-exit-loupe-text {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--exam-exit-text);
+  white-space: nowrap;
+  transform-origin: left center;
+  opacity: 0.88;
 }
 
 @media (prefers-reduced-motion: reduce) {
