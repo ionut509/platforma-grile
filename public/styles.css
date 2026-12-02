@@ -2418,16 +2418,21 @@ html.dark .exam-exit-modal {
   flex-direction: column;
   overflow: hidden;
 }
+.glass-modal-wide .modal-head,
+.glass-modal-wide .mobile-sheet-handle {
+  flex-shrink: 0;
+}
 .mobile-sheet-handle { display: block; }
 @media (min-width: 560px) {
   .mobile-sheet-handle { display: none; }
 }
 .kpi-modal-body {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
+  touch-action: pan-y;
   scrollbar-width: none;
   -ms-overflow-style: none;
   display: flex;
@@ -2442,6 +2447,7 @@ html.dark .exam-exit-modal {
   border-top: 1px solid var(--glass-outline);
 }
 .kpi-item-card {
+  flex-shrink: 0;
   background: var(--glass-soft-bg);
   border: 1px solid var(--glass-outline);
   box-shadow: inset 0 1px 0 var(--glass-sheen);
