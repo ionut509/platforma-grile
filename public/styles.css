@@ -2085,7 +2085,12 @@ html:not(.dark) .hero-morph-shell {
   border-color: rgba(255, 255, 255, 0.85);
 }
 .hero-morph-shell.hero-morph-shell-modal {
-  background: var(--glass-strong-bg);
+  background: rgba(248, 250, 255, 0.92);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+}
+html.dark .hero-morph-shell.hero-morph-shell-modal {
+  background: rgba(16, 20, 28, 0.88);
 }
 .hero-morph-shell.hero-morph-shell-bare {
   background: transparent;

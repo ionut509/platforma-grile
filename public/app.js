@@ -866,12 +866,12 @@
     outSlot.appendChild(snapshot.clone);
     shell.appendChild(outSlot);
     animate(outSlot, [{ opacity: 1 }, { opacity: 0 }], {
-      duration: Math.round(duration * (reverse ? 0.48 : 0.34)),
+      duration: Math.round(duration * (reverse ? 0.36 : 0.26)),
       easing: 'ease-out',
       fill: 'both'
     });
 
-    // Incoming target preview at 1:1 unscaled width
+    // Incoming target preview at 1:1 unscaled width (starts cleanly after outSlot clears)
     const inClone = targetCard.cloneNode(true);
     inClone.removeAttribute('id');
     inClone.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
@@ -895,9 +895,9 @@
     copyTypographyStyle(targetCard, inSlot);
     inSlot.appendChild(inClone);
     shell.appendChild(inSlot);
-    const inDelay = Math.round(duration * (reverse ? 0.48 : 0.30));
+    const inDelay = Math.round(duration * (reverse ? 0.38 : 0.28));
     animate(inSlot, [
-      { opacity: 0, transform: reverse ? 'scale(1.015)' : 'scale(0.985)' },
+      { opacity: 0, transform: reverse ? 'scale(1.015)' : 'scale(0.96)' },
       { opacity: 1, transform: 'scale(1)' }
     ], {
       duration: Math.max(65, duration - inDelay),
