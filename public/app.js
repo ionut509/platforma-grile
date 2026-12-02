@@ -2951,13 +2951,35 @@
   }
 
   // ---------------- FLUID SWIPE GESTURE ENGINE ----------------
+  const IS_TOUCH_DEBUG = Boolean(window.location && new URLSearchParams(window.location.search).get('debug') === 'touch');
+  const touchDebugLogs = [];
+  let touchDebugEl = null;
+  function logTouchDebug(label) {
+    if (!IS_TOUCH_DEBUG) return;
+    if (!touchDebugEl) {
+      touchDebugEl = document.createElement('div');
+      touchDebugEl.id = 'touch-debug-overlay';
+      touchDebugEl.style.cssText = 'position:fixed;top:6px;right:6px;z-index:99999;pointer-events:none;background:rgba(0,0,0,0.82);color:#7cf;font:10px/1.35 monospace;padding:6px 8px;border-radius:8px;max-width:240px;white-space:pre-wrap;border:1px solid rgba(255,255,255,0.2);';
+      document.body.appendChild(touchDebugEl);
+    }
+    const ts = Math.round(performance.now() % 100000);
+    touchDebugLogs.push(ts + 'ms ' + label + ' sy=' + Math.round(window.scrollY));
+    if (touchDebugLogs.length > 6) touchDebugLogs.shift();
+    touchDebugEl.textContent = touchDebugLogs.join('\n');
+  }
+
   function attachSwipeDeck(stageEl, cardEl, canMoveFn, onMoveFn) {
     const glowEl = stageEl.querySelector('.swipe-edge-glow');
     let startX = 0, startY = 0, lastX = 0, lastT = 0, vx = 0, dx = 0;
     let pendingCurX = 0, moveRaf = 0, suppressClickRaf = 0;
     let tracking = false, axis = null, animating = false, activePointerId = null;
     let suppressMouseDragClick = false, startedOnInteractive = false, isTouchDrag = false;
+    let touchStartX = 0, touchStartY = 0, touchCodeScroll = false;
     let exitTimer = null, enterTimer = null, snapTimer = null;
+
+    function isFinePointerDevice() {
+      return Boolean(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
+    }
 
     function isInsideScrollableCode(target) {
       const codeEl = target && target.closest ? target.closest('pre, .code-box, .code-block') : null;
@@ -3025,6 +3047,7 @@
         animating = false;
         swapCallback();
         resetCardStyle();
+        void cardEl.offsetWidth;
         return;
       }
 
@@ -3055,6 +3078,8 @@
           enterTimer = null;
           resetCardStyle();
           animating = false;
+          void cardEl.offsetWidth;
+          logTouchDebug('animDone');
         }, 170);
       }, exitDur - 6);
     }
@@ -3079,12 +3104,33 @@
     }
 
     stageEl.addEventListener('click', (e) => {
-      if (suppressMouseDragClick) {
+      logTouchDebug('click:' + (e.target && e.target.closest ? (e.target.closest('button')?.className || e.target.tagName) : ''));
+      if (suppressMouseDragClick && isFinePointerDevice()) {
         e.preventDefault();
         e.stopPropagation();
         clearSuppressClick();
       }
     }, true);
+
+    stageEl.addEventListener('touchstart', (e) => {
+      if (!e.touches || e.touches.length !== 1) return;
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+      touchCodeScroll = isInsideScrollableCode(e.target);
+      logTouchDebug('ts');
+    }, { passive: true });
+
+    stageEl.addEventListener('touchmove', (e) => {
+      if (touchCodeScroll || !e.touches || e.touches.length !== 1) return;
+      const tdx = e.touches[0].clientX - touchStartX;
+      const tdy = e.touches[0].clientY - touchStartY;
+      if (axis === 'x' || (Math.abs(tdx) > 8 && Math.abs(tdx) > Math.abs(tdy) * 1.15)) {
+        if (e.cancelable) {
+          e.preventDefault();
+          if (IS_TOUCH_DEBUG && axis !== 'x') logTouchDebug('tm:prev');
+        }
+      }
+    }, { passive: false });
 
     function onPointerMove(e) {
       if (!tracking || e.pointerId !== activePointerId) return;
@@ -3097,12 +3143,13 @@
         if (Math.abs(curX) >= xLock && Math.abs(curX) > Math.abs(curY) * 1.35) {
           axis = 'x';
         } else if (Math.abs(curY) >= 10) {
+          logTouchDebug('axisY');
           resetSwipeState();
           return;
         } else {
           return;
         }
-        if (!isTouchDrag) suppressMouseDragClick = true;
+        if (!isTouchDrag && isFinePointerDevice()) suppressMouseDragClick = true;
         isSwipeActive = true;
         cardEl.classList.add('is-swiping');
       }
@@ -3122,6 +3169,7 @@
 
     function finishPointer(e) {
       if (!tracking || (e && e.pointerId !== activePointerId)) return;
+      logTouchDebug((e?.type || 'end') + ':' + (axis || '-'));
       const dragAxis = axis;
       const finalCurX = pendingCurX;
       const finalVx = vx;
@@ -3139,7 +3187,7 @@
         if ((Math.abs(clampedDx) > threshold || flick) && allowed) {
           animateStep(dir, () => onMoveFn(dir), clampedDx);
         } else {
-          if (!wasTouch) {
+          if (!wasTouch && isFinePointerDevice()) {
             suppressMouseDragClick = true;
             suppressClickRaf = requestAnimationFrame(() => {
               suppressClickRaf = 0;
@@ -3158,6 +3206,7 @@
     }
 
     stageEl.addEventListener('pointerdown', (e) => {
+      logTouchDebug('pd:' + e.pointerType + (animating ? ':A' : ''));
       if (tracking) resetSwipeState();
       else clearSuppressClick();
       if (snapTimer) { clearTimeout(snapTimer); snapTimer = null; }

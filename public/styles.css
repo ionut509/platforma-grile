@@ -1362,6 +1362,7 @@ html:not(.dark) .ios-btn-exam-red {
   overflow: hidden;
   border-radius: var(--radius-card);
   touch-action: pan-y;
+  overscroll-behavior: contain;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -2495,7 +2496,7 @@ html.dark .exam-exit-modal {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
-  .glass-card,
+  .glass-card:not(.question-card),
   .subject-stack,
   .chapter-list,
   .runs-list,
