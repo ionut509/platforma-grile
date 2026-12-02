@@ -374,10 +374,11 @@
   <!-- MOBILE QUIZ MAP SHEET -->
   <div id="sheet-backdrop" class="modal-backdrop hidden">
     <div class="glass-sheet" role="dialog" aria-modal="true" aria-label="Harta întrebărilor">
-      <div class="sheet-handle"></div>
       <div class="card-head-row" style="margin-bottom: 12px;">
         <h3 class="card-title">Harta întrebărilor</h3>
-        <button id="btn-close-sheet" class="glass-pill-btn" type="button">Închide</button>
+        <button id="btn-close-sheet" class="icon-glass-btn" type="button" aria-label="Închide">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
       </div>
       <div id="nav-grid-mobile" class="nav-grid"></div>
       <button id="btn-finish-mobile" class="ios-btn ios-btn-primary ios-btn-full" style="margin-top: 14px;" type="button">
@@ -389,10 +390,11 @@
   <!-- STUDY QUESTION JUMP SHEET -->
   <div id="study-jump-backdrop" class="modal-backdrop hidden">
     <div class="glass-sheet" role="dialog" aria-modal="true" aria-label="Alege întrebarea">
-      <div class="sheet-handle"></div>
       <div class="card-head-row" style="margin-bottom: 12px;">
         <h3 class="card-title">Sari la întrebare</h3>
-        <button id="btn-close-study-jump" class="glass-pill-btn" type="button">Închide</button>
+        <button id="btn-close-study-jump" class="icon-glass-btn" type="button" aria-label="Închide">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
       </div>
       <div id="study-jump-list" class="study-jump-list"></div>
     </div>
@@ -401,7 +403,9 @@
   <!-- ACTIVE REAL EXAM EXIT CONFIRMATION -->
   <div id="exam-exit-backdrop" class="modal-backdrop exam-exit-backdrop hidden">
     <div class="glass-modal exam-exit-modal" role="dialog" aria-modal="true" aria-labelledby="exam-exit-title" aria-describedby="exam-exit-subtitle">
-      <button id="btn-close-exam-exit" class="exam-exit-close" type="button" aria-label="Închide și revino la examen">×</button>
+      <button id="btn-close-exam-exit" class="icon-glass-btn exam-exit-close" type="button" aria-label="Închide și revino la examen">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
       <h2 class="exam-exit-title" id="exam-exit-title">Ești sigur că vrei să pleci?</h2>
       <p class="exam-exit-subtitle" id="exam-exit-subtitle">Tot progresul va fi pierdut.</p>
       <div id="exam-exit-slider" class="exam-exit-slider" role="slider" tabindex="0" aria-label="Glisează pentru a părăsi examenul" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="Glisează spre Da">
@@ -419,7 +423,6 @@
   <!-- KPI DETAIL MODAL -->
   <div id="kpi-backdrop" class="modal-backdrop hidden">
     <div class="glass-modal glass-modal-wide" role="dialog" aria-modal="true" aria-labelledby="kpi-modal-title">
-      <div class="sheet-handle mobile-sheet-handle"></div>
       <div class="modal-head">
         <div>
           <h3 class="card-title" id="kpi-modal-title">Detalii</h3>

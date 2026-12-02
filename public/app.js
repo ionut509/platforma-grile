@@ -291,6 +291,34 @@
     activeBubbleAnimations.clear();
   }
 
+  function readTypographyStyle(el) {
+    if (!el) return null;
+    const cs = getComputedStyle(el);
+    return {
+      fontFamily: cs.fontFamily,
+      fontSize: cs.fontSize,
+      fontWeight: cs.fontWeight,
+      lineHeight: cs.lineHeight,
+      letterSpacing: cs.letterSpacing,
+      textAlign: cs.textAlign
+    };
+  }
+
+  function applyTypographyStyle(el, typo) {
+    if (!el || !typo) return;
+    el.style.fontFamily = typo.fontFamily;
+    el.style.fontSize = typo.fontSize;
+    el.style.fontWeight = typo.fontWeight;
+    el.style.lineHeight = typo.lineHeight;
+    el.style.letterSpacing = typo.letterSpacing;
+    el.style.textAlign = typo.textAlign;
+  }
+
+  function copyTypographyStyle(fromEl, toEl) {
+    if (!fromEl || !toEl) return;
+    applyTypographyStyle(toEl, readTypographyStyle(fromEl));
+  }
+
   function snapshotHeroElement(element) {
     if (!element || !element.isConnected) return null;
     const rect = element.getBoundingClientRect();
@@ -344,6 +372,7 @@
     const opening = direction === 'open';
     const source = snapshotHeroElement(sourceCard);
     if (!source) return null;
+    const sourceTypo = readTypographyStyle(sourceCard);
     const srcIconEl = sourceCard.querySelector(opening ? '.subj-icon-box' : '.subj-icon-lg');
     if (srcIconEl) {
       srcIconEl.style.transition = 'none';
@@ -367,6 +396,9 @@
       opening ? '.subj-head-info' : '.subj-card-left > div:last-child',
       'text'
     );
+    const chevronPart = opening
+      ? captureHeroPart(sourceCard.querySelector('.chevron'), '.chevron', 'chevron')
+      : null;
     const outgoing = [];
     if (opening) {
       const homeHeroEl = $('view-hub').querySelector('.hub-hero');
@@ -390,6 +422,8 @@
       lower: captureHeroLower(sourceCard, source.rect, !opening),
       iconPart,
       textPart,
+      chevronPart,
+      sourceTypo,
       outgoing
     };
   }
@@ -421,8 +455,15 @@
     if (!snapshot || !targetCard || prefersReducedMotion()) return;
     const opening = direction === 'open';
     const from = snapshot.card.rect;
+    targetCard.style.transition = 'none';
+    targetCard.style.setProperty('--scroll-opacity', '1');
+    targetCard.style.setProperty('--scroll-scale', '1');
+    void targetCard.offsetWidth;
     const to = targetCard.getBoundingClientRect();
-    if (!to.width || !to.height) return;
+    if (!to.width || !to.height) {
+      targetCard.style.removeProperty('transition');
+      return;
+    }
 
     const layer = document.createElement('div');
     const shell = document.createElement('div');
@@ -437,8 +478,8 @@
     shell.style.height = from.height + 'px';
     shell.style.borderRadius = fromRadius + 'px';
 
-    const duration = opening ? 270 : 245;
-    const easing = opening ? 'cubic-bezier(0.2, 0.96, 0.32, 1)' : 'cubic-bezier(0.22, 0.94, 0.34, 1)';
+    const duration = opening ? 255 : 235;
+    const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
     const animations = [];
     const animate = (element, frames, options) => {
       if (!element?.animate) return;
@@ -460,13 +501,14 @@
     const lowerInDelay = Math.round(duration * 0.40);
     const lowerInMs = Math.max(85, duration - lowerInDelay);
 
-    // Lower body strictly non-overlapping crossfade (0%->35% outgoing, 45%->100% incoming)
+    // Lower body strictly non-overlapping crossfade (0%->35% outgoing, 40%->100% incoming)
     if (snapshot.lower) {
       const lowerFrom = document.createElement('div');
       lowerFrom.className = 'hero-morph-slot';
       lowerFrom.style.left = snapshot.lower.relLeft + 'px';
       lowerFrom.style.top = snapshot.lower.relTop + 'px';
       lowerFrom.style.width = snapshot.lower.width + 'px';
+      applyTypographyStyle(lowerFrom, snapshot.sourceTypo);
       lowerFrom.appendChild(snapshot.lower.clone);
       shell.appendChild(lowerFrom);
       animate(lowerFrom, [
@@ -482,12 +524,56 @@
       lowerTo.style.left = targetLower.relLeft + 'px';
       lowerTo.style.top = targetLower.relTop + 'px';
       lowerTo.style.width = targetLower.width + 'px';
+      copyTypographyStyle(targetCard, lowerTo);
       lowerTo.appendChild(targetLower.clone);
       shell.appendChild(lowerTo);
       animate(lowerTo, [
         { transform: 'translate3d(0, ' + (opening ? '8px' : '-6px') + ', 0)', opacity: 0 },
         { transform: 'translate3d(0, 0, 0)', opacity: 1 }
       ], { duration: lowerInMs, delay: lowerInDelay, easing, fill: 'both' });
+    }
+
+    // Chevron (>) transitions smoothly pinned to the right edge of shell
+    if (opening && snapshot.chevronPart) {
+      const cSnap = snapshot.chevronPart.snapshot.rect;
+      const chevOut = document.createElement('div');
+      chevOut.className = 'hero-morph-slot';
+      chevOut.style.left = 'auto';
+      chevOut.style.right = (from.right - cSnap.right) + 'px';
+      chevOut.style.top = (cSnap.top - from.top) + 'px';
+      chevOut.style.width = cSnap.width + 'px';
+      chevOut.style.height = cSnap.height + 'px';
+      snapshot.chevronPart.clone.style.margin = '0';
+      chevOut.appendChild(snapshot.chevronPart.clone);
+      shell.appendChild(chevOut);
+      animate(chevOut, [{ opacity: 1 }, { opacity: 0 }], {
+        duration: lowerOutMs,
+        easing: 'ease-out',
+        fill: 'both'
+      });
+    } else if (!opening) {
+      const targetChev = targetCard.querySelector('.chevron');
+      const chevSnap = snapshotHeroElement(targetChev);
+      if (chevSnap) {
+        const chevClone = targetChev.cloneNode(true);
+        chevClone.removeAttribute('id');
+        chevClone.style.margin = '0';
+        const chevIn = document.createElement('div');
+        chevIn.className = 'hero-morph-slot';
+        chevIn.style.left = 'auto';
+        chevIn.style.right = (to.right - chevSnap.rect.right) + 'px';
+        chevIn.style.top = (chevSnap.rect.top - to.top) + 'px';
+        chevIn.style.width = chevSnap.rect.width + 'px';
+        chevIn.style.height = chevSnap.rect.height + 'px';
+        chevIn.appendChild(chevClone);
+        shell.appendChild(chevIn);
+        animate(chevIn, [{ opacity: 0 }, { opacity: 1 }], {
+          duration: lowerInMs,
+          delay: lowerInDelay,
+          easing: 'ease-out',
+          fill: 'both'
+        });
+      }
     }
 
     // Shared icon vector scales cleanly; header text block cross-fades along identical trajectory at crisp 1:1 font metrics
@@ -533,6 +619,7 @@
         outTextSlot.style.left = fromRelX + 'px';
         outTextSlot.style.top = fromRelY + 'px';
         outTextSlot.style.width = Math.ceil(snapshot.textPart.snapshot.rect.width) + 'px';
+        applyTypographyStyle(outTextSlot, snapshot.sourceTypo);
         snapshot.textPart.clone.style.margin = '0';
         outTextSlot.appendChild(snapshot.textPart.clone);
         shell.appendChild(outTextSlot);
@@ -555,6 +642,7 @@
         inTextSlot.style.left = fromRelX + 'px';
         inTextSlot.style.top = fromRelY + 'px';
         inTextSlot.style.width = Math.ceil(targetTextSnap.rect.width) + 'px';
+        copyTypographyStyle(targetCard, inTextSlot);
         inTextSlot.appendChild(toClone);
         shell.appendChild(inTextSlot);
         const textInDelay = Math.round(duration * 0.40);
@@ -572,8 +660,6 @@
     }
 
     activeHeroTarget = targetCard;
-    targetCard.style.setProperty('--scroll-opacity', '1');
-    targetCard.style.setProperty('--scroll-scale', '1');
     targetCard.classList.add('hero-morph-hidden');
     morphHiddenElements.push(targetCard);
     layer.appendChild(shell);
@@ -601,7 +687,7 @@
         animate(element, [
           { opacity: 0, transform: 'translate3d(0, 6px, 0) scale(0.99)' },
           { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }
-        ], { duration: 205, delay: 25 + Math.min(index, 4) * 14, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
+        ], { duration: 185, delay: 18 + Math.min(index, 4) * 12, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
       });
     }
 
@@ -632,11 +718,12 @@
     if (!sourceEl || !sourceEl.isConnected || prefersReducedMotion()) return null;
     const snap = snapshotHeroElement(sourceEl);
     if (!snap) return null;
+    const sourceTypo = readTypographyStyle(sourceEl);
     const clone = sourceEl.cloneNode(true);
     clone.removeAttribute('id');
     clone.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
     clone.classList.remove('hidden', 'hero-morph-hidden');
-    return { rect: snap.rect, radius: snap.radius, clone };
+    return { rect: snap.rect, radius: snap.radius, sourceTypo, clone };
   }
 
   function playCardShellMorph(snapshot, targetCard, options) {
@@ -646,15 +733,22 @@
     if (reverse && targetCard.scrollIntoView) {
       try { targetCard.scrollIntoView({ block: 'nearest', behavior: 'instant' }); } catch (_) {}
     }
+    targetCard.style.transition = 'none';
+    targetCard.style.setProperty('--scroll-opacity', '1');
+    targetCard.style.setProperty('--scroll-scale', '1');
+    void targetCard.offsetWidth;
     const to = targetCard.getBoundingClientRect();
-    if (!to.width || !to.height) return false;
+    if (!to.width || !to.height) {
+      targetCard.style.removeProperty('transition');
+      return false;
+    }
 
     const from = snapshot.rect;
     const fromRadius = snapshot.radius || 20;
     const toStyle = getComputedStyle(targetCard);
     const toRadius = parseFloat(toStyle.borderTopLeftRadius) || 24;
-    const duration = options?.duration ?? (reverse ? 245 : 265);
-    const easing = reverse ? 'cubic-bezier(0.22, 0.94, 0.34, 1)' : 'cubic-bezier(0.2, 0.96, 0.32, 1)';
+    const duration = options?.duration ?? (reverse ? 230 : 250);
+    const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
     const animations = [];
     const animate = (el, frames, opts) => {
       if (!el?.animate) return null;
@@ -701,6 +795,7 @@
     outSlot.className = 'hero-morph-slot';
     outSlot.style.width = from.width + 'px';
     outSlot.style.height = from.height + 'px';
+    applyTypographyStyle(outSlot, snapshot.sourceTypo);
     snapshot.clone.style.margin = '0';
     snapshot.clone.style.width = from.width + 'px';
     if (reverse && !panelReveal) {
@@ -741,6 +836,7 @@
     inSlot.className = 'hero-morph-slot';
     inSlot.style.width = to.width + 'px';
     inSlot.style.height = to.height + 'px';
+    copyTypographyStyle(targetCard, inSlot);
     inSlot.appendChild(inClone);
     shell.appendChild(inSlot);
     const inDelay = Math.round(duration * (reverse ? 0.52 : 0.30));
@@ -752,8 +848,6 @@
     });
 
     activeHeroTarget = targetCard;
-    targetCard.style.setProperty('--scroll-opacity', '1');
-    targetCard.style.setProperty('--scroll-scale', '1');
     targetCard.classList.add('hero-morph-hidden');
     morphHiddenElements.push(targetCard);
     layer.appendChild(shell);
@@ -780,7 +874,7 @@
       animate(el, [
         { opacity: 0, transform: 'translate3d(0, 6px, 0) scale(0.99)' },
         { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }
-      ], { duration: 205, delay: 25 + Math.min(index, 4) * 14, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
+      ], { duration: 185, delay: 18 + Math.min(index, 4) * 12, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
     });
 
     subjectHeroAnimations = animations;
@@ -1018,6 +1112,7 @@
 
     let activePressed = null;
     document.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') return;
       const target = e.target && e.target.closest ? e.target.closest(selector) : null;
       if (!target || target.closest('.modal-backdrop')) return;
       applyPos(target, e);
@@ -2329,7 +2424,7 @@
     if (delta < 0 && ses.idx > 0) {
       appState.quizSwipe.animateStep(-1, () => {
         ses.idx--;
-        renderQuiz();
+        renderQuiz({ skipCardCascade: true });
       });
     } else if (delta > 0) {
       const allAnswered = ses.items.every((it) => it.selectedIdx !== null);
@@ -2341,7 +2436,7 @@
       if (nextIdx !== null) {
         appState.quizSwipe.animateStep(1, () => {
           ses.idx = nextIdx;
-          renderQuiz();
+          renderQuiz({ skipCardCascade: true });
         });
       }
     }
@@ -2727,7 +2822,7 @@
       if (st.idx <= 0) return;
       appState.studySwipe.animateStep(-1, () => {
         st.idx--;
-        renderStudyCard();
+        renderStudyCard(true);
       });
       return;
     }
@@ -2741,7 +2836,7 @@
     if (nextIdx === null) return;
     appState.studySwipe.animateStep(1, () => {
       st.idx = nextIdx;
-      renderStudyCard();
+      renderStudyCard(true);
     });
   }
 
@@ -2796,9 +2891,10 @@
   function attachSwipeDeck(stageEl, cardEl, canMoveFn, onMoveFn) {
     const glowEl = stageEl.querySelector('.swipe-edge-glow');
     let startX = 0, startY = 0, lastX = 0, lastT = 0, vx = 0, dx = 0;
-    let pendingCurX = 0, moveRaf = 0;
-    let tracking = false, axis = null, animating = false, activePointerId = null, suppressClick = false;
-    let exitTimer = null, enterTimer = null;
+    let pendingCurX = 0, moveRaf = 0, suppressClickRaf = 0;
+    let tracking = false, axis = null, animating = false, activePointerId = null;
+    let suppressClick = false, startedOnInteractive = false;
+    let exitTimer = null, enterTimer = null, snapTimer = null;
     const blockedPointers = new Set();
     let codeTouchLocked = false;
 
@@ -2813,6 +2909,14 @@
       glowEl.style.setProperty('--swipe-glow-r', String(Math.max(0, Math.min(1, rightAmt))));
     }
 
+    function clearSuppressClick() {
+      if (suppressClickRaf) {
+        cancelAnimationFrame(suppressClickRaf);
+        suppressClickRaf = 0;
+      }
+      suppressClick = false;
+    }
+
     function resetCardStyle() {
       cardEl.classList.remove('is-swiping');
       cardEl.style.transition = '';
@@ -2821,13 +2925,21 @@
       setGlow(0, 0);
     }
 
+    function cleanupDragListeners() {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', finishPointer);
+      window.removeEventListener('pointercancel', finishPointer);
+    }
+
     function animateStep(dir, swapCallback, startDx) {
+      if (snapTimer) { clearTimeout(snapTimer); snapTimer = null; }
       if (prefersReducedMotion()) { swapCallback(); resetCardStyle(); return; }
       if (animating) {
         if (exitTimer) { clearTimeout(exitTimer); exitTimer = null; }
         if (enterTimer) { clearTimeout(enterTimer); enterTimer = null; }
         animating = false;
         swapCallback();
+        clearSuppressClick();
         resetCardStyle();
         return;
       }
@@ -2838,28 +2950,32 @@
       setGlow(0, 0);
 
       const curDx = typeof startDx === 'number' ? startDx : 0;
-      const exitX = Math.abs(curDx) > 20 ? (curDx - dir * 110) : (-dir * 64);
-      const exitDur = Math.abs(curDx) > 20 ? 115 : 110;
+      const exitX = Math.abs(curDx) > 20 ? (curDx - dir * 96) : (-dir * 52);
+      const exitDur = Math.abs(curDx) > 20 ? 95 : 90;
 
       cardEl.style.transition = 'transform ' + exitDur + 'ms cubic-bezier(0.32, 0.72, 0, 1), opacity ' + exitDur + 'ms ease';
-      cardEl.style.transform = 'translate3d(' + exitX.toFixed(1) + 'px, 0, 0) scale(0.972)';
+      cardEl.style.transform = 'translate3d(' + exitX.toFixed(1) + 'px, 0, 0) scale(0.978)';
       cardEl.style.opacity = '0';
 
       exitTimer = setTimeout(() => {
         exitTimer = null;
         swapCallback();
+        clearSuppressClick();
+        if (document.activeElement && cardEl.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
+          document.activeElement.blur();
+        }
         cardEl.style.transition = 'none';
-        cardEl.style.transform = 'translate3d(' + (dir * 54) + 'px, 0, 0) scale(0.978)';
-        cardEl.style.opacity = '0.18';
+        cardEl.style.transform = 'translate3d(' + (dir * 38) + 'px, 0, 0) scale(0.985)';
+        cardEl.style.opacity = '0.2';
         void cardEl.offsetWidth;
-        cardEl.style.transition = 'transform 250ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease';
+        cardEl.style.transition = 'transform 210ms cubic-bezier(0.22, 1, 0.36, 1), opacity 170ms ease-out';
         cardEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
         cardEl.style.opacity = '1';
         enterTimer = setTimeout(() => {
           enterTimer = null;
           resetCardStyle();
           animating = false;
-        }, 260);
+        }, 220);
       }, exitDur - 8);
     }
 
@@ -2886,7 +3002,7 @@
       if (suppressClick) {
         e.preventDefault();
         e.stopPropagation();
-        suppressClick = false;
+        clearSuppressClick();
       }
     }, true);
 
@@ -2894,11 +3010,12 @@
       if (isInsideScrollableCode(e.target)) {
         codeTouchLocked = true;
         if (tracking) {
+          cleanupDragListeners();
           tracking = false;
           activePointerId = null;
           isSwipeActive = false;
           axis = null;
-          suppressClick = false;
+          clearSuppressClick();
           resetCardStyle();
         }
       }
@@ -2910,48 +3027,32 @@
     stageEl.addEventListener('touchend', releaseCodeTouchLock, { passive: true });
     stageEl.addEventListener('touchcancel', releaseCodeTouchLock, { passive: true });
 
-    stageEl.addEventListener('pointerdown', (e) => {
-      if (isInsideScrollableCode(e.target) || codeTouchLocked) {
-        blockedPointers.add(e.pointerId);
-        return;
-      }
-      if (animating || tracking) return;
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-
-      activePointerId = e.pointerId;
-      startX = e.clientX;
-      startY = e.clientY;
-      lastX = startX;
-      lastT = performance.now();
-      vx = 0;
-      dx = 0;
-      pendingCurX = 0;
-      axis = null;
-      suppressClick = false;
-      tracking = true;
-    }, { passive: true });
-
-    stageEl.addEventListener('pointermove', (e) => {
+    function onPointerMove(e) {
       if (blockedPointers.has(e.pointerId) || codeTouchLocked) return;
       if (!tracking || e.pointerId !== activePointerId) return;
       const curX = e.clientX - startX;
       const curY = e.clientY - startY;
 
       if (!axis) {
-        if (Math.abs(curX) < 8 && Math.abs(curY) < 8) return;
-        axis = Math.abs(curX) > Math.abs(curY) * 1.15 ? 'x' : 'y';
-        if (axis !== 'x') {
+        const xLock = startedOnInteractive ? 18 : 12;
+        if (Math.abs(curX) < xLock && Math.abs(curY) < 10) return;
+        if (Math.abs(curX) >= xLock && Math.abs(curX) > Math.abs(curY) * 1.35) {
+          axis = 'x';
+        } else if (Math.abs(curY) >= 10) {
+          axis = 'y';
+          cleanupDragListeners();
           tracking = false;
           activePointerId = null;
           isSwipeActive = false;
+          axis = null;
           resetCardStyle();
+          return;
+        } else {
           return;
         }
         suppressClick = true;
         isSwipeActive = true;
         cardEl.classList.add('is-swiping');
-        try { stageEl.setPointerCapture(e.pointerId); } catch (_) {}
       }
 
       if (e.cancelable) e.preventDefault();
@@ -2967,7 +3068,7 @@
       if (!moveRaf) {
         moveRaf = requestAnimationFrame(paintDrag);
       }
-    }, { passive: false });
+    }
 
     function finishPointer(e) {
       if (e && blockedPointers.has(e.pointerId)) {
@@ -2975,17 +3076,13 @@
         return;
       }
       if (!tracking || (e && e.pointerId !== activePointerId)) return;
+      cleanupDragListeners();
       tracking = false;
       isSwipeActive = false;
       if (moveRaf) {
         cancelAnimationFrame(moveRaf);
         moveRaf = 0;
       }
-      try {
-        if (activePointerId !== null && stageEl.hasPointerCapture && stageEl.hasPointerCapture(activePointerId)) {
-          stageEl.releasePointerCapture(activePointerId);
-        }
-      } catch (_) {}
       activePointerId = null;
 
       if (axis === 'x') {
@@ -2997,29 +3094,61 @@
         const threshold = Math.min(68, stageW * 0.17);
         const flick = Math.abs(vx) > 0.36 && Math.abs(dx) > 18 && ((dir > 0 && vx < 0) || (dir < 0 && vx > 0));
 
+        suppressClickRaf = requestAnimationFrame(() => {
+          suppressClickRaf = 0;
+          suppressClick = false;
+        });
+
         if ((Math.abs(dx) > threshold || flick) && allowed) {
           animateStep(dir, () => onMoveFn(dir), dx);
         } else {
           setGlow(0, 0);
           cardEl.classList.remove('is-swiping');
-          cardEl.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease';
+          cardEl.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease';
           cardEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
           cardEl.style.opacity = '1';
-          setTimeout(resetCardStyle, 270);
+          if (snapTimer) clearTimeout(snapTimer);
+          snapTimer = setTimeout(() => {
+            snapTimer = null;
+            resetCardStyle();
+          }, 230);
         }
+      } else {
+        clearSuppressClick();
       }
 
-      if (suppressClick) {
-        setTimeout(() => { suppressClick = false; }, 60);
-      }
       dx = 0;
       vx = 0;
       pendingCurX = 0;
       axis = null;
     }
 
-    stageEl.addEventListener('pointerup', finishPointer, { passive: true });
-    stageEl.addEventListener('pointercancel', finishPointer, { passive: true });
+    stageEl.addEventListener('pointerdown', (e) => {
+      clearSuppressClick();
+      if (snapTimer) { clearTimeout(snapTimer); snapTimer = null; }
+      if (isInsideScrollableCode(e.target) || codeTouchLocked) {
+        blockedPointers.add(e.pointerId);
+        return;
+      }
+      if (animating || tracking) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+
+      startedOnInteractive = Boolean(e.target && e.target.closest && e.target.closest('button, a, .opt-btn, input, textarea'));
+      activePointerId = e.pointerId;
+      startX = e.clientX;
+      startY = e.clientY;
+      lastX = startX;
+      lastT = performance.now();
+      vx = 0;
+      dx = 0;
+      pendingCurX = 0;
+      axis = null;
+      tracking = true;
+      window.addEventListener('pointermove', onPointerMove, { passive: false });
+      window.addEventListener('pointerup', finishPointer, { passive: true });
+      window.addEventListener('pointercancel', finishPointer, { passive: true });
+    }, { passive: true });
 
     return { animateStep };
   }
@@ -3075,7 +3204,7 @@
         finishClose();
       }
     };
-    const timer = setTimeout(finishClose, 260);
+    const timer = setTimeout(finishClose, 230);
     backdropCloseStates.set(el, { token, timer, onEnd });
     el.addEventListener('transitionend', onEnd);
   }
@@ -3718,12 +3847,12 @@
         const ses = appState.activeSession;
         if (dir < 0) {
           ses.idx--;
-          renderQuiz();
+          renderQuiz({ skipCardCascade: true });
         } else {
           const nextIdx = findSmartNextQuizIdx(ses);
           if (nextIdx !== null) {
             ses.idx = nextIdx;
-            renderQuiz();
+            renderQuiz({ skipCardCascade: true });
           }
         }
       }
@@ -3741,12 +3870,12 @@
         const st = appState.study;
         if (dir < 0) {
           st.idx--;
-          renderStudyCard();
+          renderStudyCard(true);
         } else {
           const nextIdx = findSmartNextStudyIdx(st);
           if (nextIdx !== null) {
             st.idx = nextIdx;
-            renderStudyCard();
+            renderStudyCard(true);
           }
         }
       }

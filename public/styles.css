@@ -384,13 +384,19 @@ html.dark .topbar.glass-nav {
   font-weight: 600;
   letter-spacing: -0.01em;
   cursor: pointer;
+  touch-action: manipulation;
   overflow: hidden;
   transition: transform 0.34s var(--spring-bouncy), background 0.22s ease, box-shadow 0.24s ease;
 }
 .icon-glass-btn {
   width: 42px;
   height: 42px;
+  min-width: 42px;
+  min-height: 42px;
+  aspect-ratio: 1 / 1;
+  flex-shrink: 0;
   padding: 0;
+  border-radius: 50%;
 }
 .icon-glass-btn svg {
   transition: transform 0.38s var(--spring-bouncy);
@@ -1116,6 +1122,7 @@ html:not(.dark) .ios-switch::after {
   font-weight: 600;
   letter-spacing: -0.015em;
   cursor: pointer;
+  touch-action: manipulation;
   overflow: hidden;
   transition: transform 0.34s var(--spring-bouncy), box-shadow 240ms ease, border-color 240ms ease, filter 0.2s ease, background-color 240ms ease;
 }
@@ -1352,10 +1359,11 @@ html:not(.dark) .ios-btn-exam-red {
 /* Swipe Stage & 60fps Interactive Card Physics */
 .swipe-stage {
   position: relative;
-  perspective: 1200px;
   overflow: hidden;
   border-radius: var(--radius-card);
   touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .swipe-edge-glow {
   position: absolute;
@@ -1368,7 +1376,8 @@ html:not(.dark) .ios-btn-exam-red {
     radial-gradient(150px 75% at 100% 50%, rgba(10, 132, 255, calc(var(--swipe-glow-r, 0) * 0.38)), transparent 76%);
 }
 .question-card {
-  user-select: text;
+  user-select: none;
+  -webkit-user-select: none;
   background: var(--glass-card-solid);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -1376,8 +1385,16 @@ html:not(.dark) .ios-btn-exam-red {
   will-change: transform, opacity;
   transform-origin: center center;
 }
+.question-card .q-text,
+.question-card .code-box,
+.question-card .exp-box {
+  user-select: text;
+  -webkit-user-select: text;
+}
 .question-card.is-swiping {
   transition: none !important;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .question-card.is-swiping::after {
   opacity: 0 !important;
@@ -1400,6 +1417,7 @@ html:not(.dark) .ios-btn-exam-red {
 .glass-card .run-card,
 .glass-modal .segmented-control,
 .glass-modal .glass-pill-btn,
+.glass-modal .icon-glass-btn,
 .glass-modal .ios-input,
 .glass-modal .ios-btn,
 .glass-modal .kpi-item-card,
@@ -1407,6 +1425,7 @@ html:not(.dark) .ios-btn-exam-red {
 .glass-modal .exp-box,
 .glass-modal .kpi-tile,
 .glass-sheet .glass-pill-btn,
+.glass-sheet .icon-glass-btn,
 .glass-sheet .ios-btn {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -1493,6 +1512,9 @@ code::-webkit-scrollbar {
   align-items: flex-start;
   gap: 12px;
   cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
   overflow: hidden;
   transition: transform 0.3s var(--spring-bouncy), background 0.18s ease, box-shadow 0.22s ease;
 }
@@ -1830,13 +1852,13 @@ html:not(.dark) .opt-letter {
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
-  padding: 14px;
+  padding: max(16px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom));
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 220ms;
+  transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 200ms;
 }
 html.dark .modal-backdrop {
   background: rgba(0, 0, 0, 0.58);
@@ -1847,13 +1869,10 @@ html.dark .modal-backdrop {
   pointer-events: auto;
   transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
 }
-@media (min-width: 560px) {
-  .modal-backdrop { align-items: center; }
-}
 .glass-modal, .glass-sheet {
   width: 100%;
   max-width: 440px;
-  max-height: 86vh;
+  max-height: min(84dvh, 84vh);
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
@@ -1871,8 +1890,8 @@ html.dark .modal-backdrop {
   border-radius: var(--radius-sheet);
   padding: 22px;
   opacity: 0;
-  transform: translate3d(0, 12px, 0) scale(0.95);
-  transition: transform 200ms cubic-bezier(0.32, 0.72, 0, 1), opacity 200ms ease-out;
+  transform: translate3d(0, 12px, 0) scale(0.96);
+  transition: transform 180ms cubic-bezier(0.32, 0.72, 0, 1), opacity 180ms ease-out;
   will-change: transform, opacity;
 }
 .glass-modal::-webkit-scrollbar,
@@ -1885,14 +1904,14 @@ html.dark .modal-backdrop {
 }
 .glass-sheet {
   max-width: 560px;
-  border-radius: var(--radius-sheet) var(--radius-sheet) 24px 24px;
-  transform: translate3d(0, 28px, 0) scale(0.97);
+  border-radius: var(--radius-sheet);
+  transform: translate3d(0, 12px, 0) scale(0.96);
 }
 .modal-backdrop.is-open .glass-modal,
 .modal-backdrop.is-open .glass-sheet {
   opacity: 1;
   transform: translate3d(0, 0, 0) scale(1);
-  transition: transform 260ms cubic-bezier(0.22, 1.12, 0.36, 1), opacity 200ms ease-out;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 190ms ease-out;
 }
 .sheet-handle {
   width: 40px;
@@ -1909,6 +1928,13 @@ html:not(.dark) .sheet-handle {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+.modal-head > :first-child,
+.card-head-row > :first-child {
+  min-width: 0;
+}
+.modal-head > :first-child {
+  flex: 1 1 auto;
 }
 .modal-head { margin-bottom: 14px; }
 
@@ -2036,7 +2062,7 @@ html:not(.dark) .hero-morph-plate {
 .exam-exit-modal {
   position: relative;
   max-width: 420px;
-  padding: 38px 22px 22px;
+  padding: 46px 22px 22px;
   overflow: visible;
   text-align: center;
   color: var(--exam-exit-text);
@@ -2054,26 +2080,12 @@ html.dark .exam-exit-modal {
 }
 .exam-exit-close {
   position: absolute;
-  top: 12px;
-  right: 12px;
+  top: 14px;
+  right: 14px;
   z-index: 2;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  padding: 0 0 2px;
-  border: 1px solid var(--exam-exit-glass-border);
-  border-radius: 50%;
-  background: var(--exam-exit-close-bg);
-  color: var(--exam-exit-text);
-  font: 400 26px/1 -apple-system, BlinkMacSystemFont, sans-serif;
-  cursor: pointer;
-  transition: transform 120ms var(--ease-fluid), background-color 120ms ease;
 }
-.exam-exit-close:hover { background: var(--exam-exit-close-hover); }
-.exam-exit-close:active { transform: scale(0.92); }
 .exam-exit-title {
-  margin: 0 28px 7px;
+  margin: 0 36px 7px;
   font-size: clamp(20px, 5vw, 23px);
   line-height: 1.2;
   letter-spacing: -0.035em;
@@ -2418,14 +2430,24 @@ html.dark .exam-exit-modal {
     --blur-glass: blur(14px) saturate(180%);
     --blur-clear: blur(14px) saturate(180%);
   }
+  .ambient-orb { filter: blur(64px); }
   .app-shell { padding: 12px 12px calc(36px + env(safe-area-inset-bottom)); }
   .account-pill-btn { max-width: 132px; }
   .glass-card { padding: 16px; }
-  .glass-modal, .glass-sheet,
+  .modal-backdrop {
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
   html.dark .exam-exit-modal,
   html:not(.dark) .exam-exit-modal {
     backdrop-filter: blur(14px) saturate(180%);
     -webkit-backdrop-filter: blur(14px) saturate(180%);
+  }
+  .hero-morph-shell,
+  .hero-morph-plate {
+    background: var(--glass-card-solid);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
   .glass-card :is(.glass-pill-btn, .icon-glass-btn, .account-pill-btn, .pill-tag, .ios-btn, .segmented-control, .timer-pill, .score-chip, .opt-btn, .chapter-row-btn, .study-opt-row, .study-jump-item, .rev-item, .kpi-tile, .kpi-item-card, .run-card, .ios-switch-row, .chip, .exp-box),
   .glass-modal .ios-input,
@@ -2469,10 +2491,10 @@ html.dark .exam-exit-modal {
   .hub-bottom-card[data-scroll-fx="1"] {
     transition: transform 120ms var(--ease-fluid), opacity 120ms ease, background-color 120ms ease, border-color 120ms ease, color 120ms ease;
   }
-  .sim-settings-collapse { transition: none; }
+  .sim-settings-collapse { transition: grid-template-rows 200ms var(--ease-fluid), opacity 180ms ease, margin-bottom 200ms var(--ease-fluid); }
   .ios-switch { transition: background-color 120ms ease; }
   .ios-switch::after { transition: transform 120ms var(--ease-fluid); }
-  .exam-exit-modal { padding: 38px 18px 20px; }
+  .exam-exit-modal { padding: 46px 18px 20px; }
   pre,
   .code-box {
     font-size: 12.5px;
