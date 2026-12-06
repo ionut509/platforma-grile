@@ -11,7 +11,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
-  <title>Platformă Grile — Programare Java</title>
+  <title>Platformă Grile — Java &amp; Ingineria Programării</title>
   <script>
     (function () {
       try {
@@ -26,7 +26,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261206aa">
+  <link rel="stylesheet" href="styles.css?v=20261206ad">
 </head>
 <body>
   <svg id="liquid-glass-svg" width="0" height="0" style="position:fixed;width:0;height:0;pointer-events:none;opacity:0;" aria-hidden="true">
@@ -63,17 +63,16 @@
           <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
           <span id="nav-back-label">Materii</span>
         </button>
-        <button id="nav-brand" class="brand-lockup" type="button" aria-label="Setări sunet și vibrații" title="Sunet &amp; Vibrații">
-          <span class="brand-dot"></span>
-          <div>
-            <div class="brand-title" id="top-title">Platformă Grile</div>
-            <div class="brand-sub" id="top-sub">Programare Java</div>
-          </div>
+        <button id="btn-account" class="account-pill-btn" type="button" aria-label="Cont utilizator">
+          <span id="account-avatar" class="avatar-circle hidden"></span>
+          <svg id="ic-user" class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21a8 8 0 1 0-16 0"/><circle cx="12" cy="8" r="4.5"/></svg>
+          <span id="account-btn-label" class="account-btn-label">Cont</span>
+          <span id="account-sync-dot" class="sync-dot hidden"></span>
         </button>
       </div>
 
       <div class="nav-right">
-        <button id="btn-theme" class="icon-glass-btn" type="button" aria-label="Schimbă tema">
+        <button id="btn-theme" class="icon-glass-btn" type="button" aria-label="Schimbă tema" title="Temă">
           <svg id="ic-sun" class="ic hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
           <svg id="ic-moon" class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
         </button>
@@ -82,11 +81,8 @@
           <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/><path d="M9.5 14.5a3 3 0 0 0 3 2.5"/></svg>
         </button>
 
-        <button id="btn-account" class="account-pill-btn" type="button" aria-label="Cont utilizator">
-          <span id="account-avatar" class="avatar-circle hidden"></span>
-          <svg id="ic-user" class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21a8 8 0 1 0-16 0"/><circle cx="12" cy="8" r="4.5"/></svg>
-          <span id="account-btn-label" class="account-btn-label">Cont</span>
-          <span id="account-sync-dot" class="sync-dot hidden"></span>
+        <button id="btn-settings" class="icon-glass-btn" type="button" aria-label="Setări" title="Setări &amp; Audio">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </button>
       </div>
     </div>
@@ -96,9 +92,9 @@
     <!-- 1. MAIN HUB -->
     <section id="view-hub" class="view">
       <div class="hub-hero">
-        <div class="hero-kicker" id="hub-kicker">SESIUNE EXAMENE · JAVA</div>
-        <h1 class="hero-title" id="hub-title">Programare Java</h1>
-        <p class="hero-desc" id="hub-desc">Simulare examen, practică cu timer, Quiz pe capitole și Study &amp; Swipe cu reluare automată.</p>
+        <div class="hero-kicker" id="hub-kicker">SESIUNE EXAMENE</div>
+        <h1 class="hero-title" id="hub-title">Alege materia</h1>
+        <p class="hero-desc" id="hub-desc">Selectează o disciplină pentru simulare examen, practică cu timer, Quiz pe capitole și Study &amp; Swipe cu reluare automată.</p>
       </div>
 
       <div id="hub-scroll-area" class="hub-scroll-area">
@@ -575,68 +571,218 @@
     </div>
   </div>
 
-  <!-- Preferences Modal (Sound, Vibration & Study Music) -->
+  <!-- Apple Settings Modal (Main Settings <-> Dedicated Studio Muzică) -->
   <div id="prefs-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="prefs-modal-title">
-    <div class="glass-modal">
-      <div class="modal-head" style="align-items: flex-start;">
-        <div>
-          <h3 class="modal-title" id="prefs-modal-title">Preferințe &amp; Audio</h3>
-          <div class="muted-text-xs" style="margin-top: 3px;">Sunete Apple, feedback haptic și muzică de studiu.</div>
-        </div>
-        <button id="btn-close-prefs" class="icon-glass-btn" type="button" aria-label="Închide">
-          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
-        </button>
-      </div>
-      <div class="toggle-group" style="margin: 10px 0 4px;">
-        <label class="ios-switch-row">
-          <div>
-            <div>Sunete tactile &amp; alarmă</div>
-            <div class="muted-text-xs">Efecte Apple la atingeri, carduri și final de timp</div>
+    <div class="glass-modal ios-settings-modal">
+      <div class="prefs-stack" id="prefs-stack" data-page="main">
+        <!-- Page 1: Setări generale -->
+        <div class="prefs-page prefs-page-main" id="prefs-page-main">
+          <div class="modal-head" style="align-items: flex-start;">
+            <div>
+              <h3 class="modal-title" id="prefs-modal-title">Setări</h3>
+              <div class="muted-text-xs" style="margin-top: 3px;">Audio Apple, studio muzică, aspect iOS 27 și quiz.</div>
+            </div>
+            <button id="btn-close-prefs" class="icon-glass-btn" type="button" aria-label="Închide">
+              <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
           </div>
-          <input type="checkbox" id="pref-sound-toggle" checked>
-          <span class="ios-switch"></span>
-        </label>
-        <label class="ios-switch-row">
-          <div>
-            <div>Vibrații (Haptic)</div>
-            <div class="muted-text-xs">Feedback tactil scurt pe telefon</div>
-          </div>
-          <input type="checkbox" id="pref-haptic-toggle" checked>
-          <span class="ios-switch"></span>
-        </label>
-        <label class="ios-switch-row">
-          <div>
-            <div>Muzică de studiu</div>
-            <div class="muted-text-xs">Ambient calm sintetizat offline pentru concentrare</div>
-          </div>
-          <input type="checkbox" id="pref-music-toggle">
-          <span class="ios-switch"></span>
-        </label>
-        <div id="pref-music-collapse" class="sim-settings-collapse is-collapsed" style="margin-bottom:0;">
-          <div class="sim-settings-inner">
-            <div class="prefs-music-box">
-              <div class="field-label" style="margin-top:0;">STIL AMBIENT</div>
-              <div id="music-style-chips" class="chip-row chip-row-loupe">
-                <button type="button" class="chip active" data-music-style="lofi">Lo-Fi Cald</button>
-                <button type="button" class="chip" data-music-style="piano">Pian Calm</button>
-                <button type="button" class="chip" data-music-style="rain">Ploaie Fină</button>
+
+          <div class="ios-settings-section">
+            <div class="field-label" style="margin-top:4px;">AUDIO &amp; HAPTIC</div>
+            <div class="ios-settings-group">
+              <label class="ios-switch-row ios-group-row">
+                <div>
+                  <div>Sunete tactile &amp; alarmă</div>
+                  <div class="muted-text-xs">Efecte Apple la atingeri, carduri și final de timp</div>
+                </div>
+                <input type="checkbox" id="pref-sound-toggle" checked>
+                <span class="ios-switch"></span>
+              </label>
+              <label class="ios-switch-row ios-group-row">
+                <div>
+                  <div>Vibrații (Haptic)</div>
+                  <div class="muted-text-xs">Feedback tactil scurt pe telefon</div>
+                </div>
+                <input type="checkbox" id="pref-haptic-toggle" checked>
+                <span class="ios-switch"></span>
+              </label>
+              <div class="ios-switch-row ios-group-row ios-nav-switch-row">
+                <button type="button" id="btn-open-music-studio" class="ios-row-nav-trigger" aria-label="Deschide Studio Muzică">
+                  <span class="music-row-badge" id="prefs-music-badge" aria-hidden="true">
+                    <span class="eq-bar"></span><span class="eq-bar"></span><span class="eq-bar"></span>
+                  </span>
+                  <span class="ios-row-nav-text">
+                    <span class="ios-row-nav-title">Studio Muzică</span>
+                    <span class="muted-text-xs" id="prefs-music-summary">Cafenea Cozy · Apasă pentru genuri ›</span>
+                  </span>
+                </button>
+                <label class="ios-inline-switch" title="Pornește / oprește muzica">
+                  <input type="checkbox" id="pref-music-toggle">
+                  <span class="ios-switch"></span>
+                </label>
               </div>
-              <div class="prefs-vol-row">
-                <span class="muted-text-xs">Volum muzică</span>
-                <span class="muted-text-xs" id="pref-music-vol-val" style="font-weight:700; color:var(--text);">35%</span>
-              </div>
-              <input type="range" id="pref-music-vol" class="ios-range" min="5" max="100" step="1" value="35" aria-label="Volum muzică de studiu">
+            </div>
+          </div>
+
+          <div class="ios-settings-section">
+            <div class="field-label">QUIZ &amp; ASPECT</div>
+            <div class="ios-settings-group">
+              <label class="ios-switch-row ios-group-row">
+                <div>
+                  <div>Avans automat (Practică)</div>
+                  <div class="muted-text-xs">Trece automat la următoarea grilă după răspuns corect</div>
+                </div>
+                <input type="checkbox" id="pref-autonext-toggle">
+                <span class="ios-switch"></span>
+              </label>
+              <label class="ios-switch-row ios-group-row">
+                <div>
+                  <div>Efecte Liquid Glass (Picătură)</div>
+                  <div class="muted-text-xs">Material refractant iOS 27 pe butoane și slidere</div>
+                </div>
+                <input type="checkbox" id="pref-liquid-toggle" checked>
+                <span class="ios-switch"></span>
+              </label>
+              <label class="ios-switch-row ios-group-row">
+                <div>
+                  <div>Mod Întunecat (Dark Mode)</div>
+                  <div class="muted-text-xs">Sticlă fumurie OLED iOS 27 pentru studiu nocturn</div>
+                </div>
+                <input type="checkbox" id="pref-dark-toggle" checked>
+                <span class="ios-switch"></span>
+              </label>
             </div>
           </div>
         </div>
-        <label class="ios-switch-row">
-          <div>
-            <div>Avans automat (Practică)</div>
-            <div class="muted-text-xs">Trece la următoarea grilă după răspuns corect</div>
+
+        <!-- Page 2: Interfață dedicată Muzică de studiu -->
+        <div class="prefs-page prefs-page-music" id="prefs-page-music" aria-hidden="true">
+          <div class="music-studio-head">
+            <button type="button" id="btn-music-back" class="glass-pill-btn music-back-pill">
+              <svg class="ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+              <span>Setări</span>
+            </button>
+            <div class="music-studio-title">Studio Muzică</div>
+            <button id="btn-close-prefs-music" class="icon-glass-btn" type="button" aria-label="Închide">
+              <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
           </div>
-          <input type="checkbox" id="pref-autonext-toggle">
-          <span class="ios-switch"></span>
-        </label>
+
+          <div class="music-hero-card" id="music-hero-card" data-genre="cafe">
+            <div class="music-art-orb" id="music-art-orb" aria-hidden="true">
+              <div class="music-eq-bars" id="music-hero-eq">
+                <span class="eq-bar"></span>
+                <span class="eq-bar"></span>
+                <span class="eq-bar"></span>
+                <span class="eq-bar"></span>
+              </div>
+            </div>
+            <div class="music-hero-meta">
+              <div class="music-hero-kicker" id="music-hero-kicker">OPRIT · SELECTEAZĂ GEN</div>
+              <div class="music-hero-title" id="music-hero-title">Cafenea Cozy</div>
+              <div class="music-hero-desc" id="music-hero-desc">Rhodes cald · Murmur espresso · 74 BPM</div>
+            </div>
+            <button type="button" id="btn-music-studio-toggle" class="icon-glass-btn music-play-btn" aria-label="Redă sau oprește muzica">
+              <svg id="ic-music-play" class="ic" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10.5-6.5L8 5.5z"/></svg>
+              <svg id="ic-music-pause" class="ic hidden" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.5" height="14" rx="1.4"/><rect x="13.5" y="5" width="4.5" height="14" rx="1.4"/></svg>
+            </button>
+          </div>
+
+          <div class="field-label" style="margin-top:14px;">GENURI PENTRU STUDIU</div>
+          <div id="music-genre-grid" class="music-genre-grid" role="radiogroup" aria-label="Gen muzică de studiu">
+            <button type="button" class="music-genre-card active" data-music-style="cafe" role="radio" aria-checked="true">
+              <span class="music-genre-icon" style="--g-tint:#ff9f0a;">
+                <svg class="ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg>
+              </span>
+              <span class="music-genre-text">
+                <span class="music-genre-name">Cafenea Cozy</span>
+                <span class="music-genre-sub">Rhodes &amp; murmur cald</span>
+              </span>
+            </button>
+
+            <button type="button" class="music-genre-card" data-music-style="jazz" role="radio" aria-checked="false">
+              <span class="music-genre-icon" style="--g-tint:#0a84ff;">
+                <svg class="ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+              </span>
+              <span class="music-genre-text">
+                <span class="music-genre-name">Jazz Nocturn</span>
+                <span class="music-genre-sub">Contrabas &amp; acorduri 9th</span>
+              </span>
+            </button>
+
+            <button type="button" class="music-genre-card" data-music-style="piano" role="radio" aria-checked="false">
+              <span class="music-genre-icon" style="--g-tint:#bf5af2;">
+                <svg class="ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="9" y1="5" x2="9" y2="14"/><line x1="15" y1="5" x2="15" y2="14"/><line x1="7" y1="14" x2="7" y2="19"/><line x1="12" y1="14" x2="12" y2="19"/><line x1="17" y1="14" x2="17" y2="19"/></svg>
+              </span>
+              <span class="music-genre-text">
+                <span class="music-genre-name">Pian Clasic</span>
+                <span class="music-genre-sub">Felt piano &amp; arpegii</span>
+              </span>
+            </button>
+
+            <button type="button" class="music-genre-card" data-music-style="lofi" role="radio" aria-checked="false">
+              <span class="music-genre-icon" style="--g-tint:#30d158;">
+                <svg class="ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3v3M21 12h-3"/></svg>
+              </span>
+              <span class="music-genre-text">
+                <span class="music-genre-name">Lo-Fi Beats</span>
+                <span class="music-genre-sub">Tobe moi &amp; vinil chill</span>
+              </span>
+            </button>
+
+            <button type="button" class="music-genre-card" data-music-style="focus" role="radio" aria-checked="false">
+              <span class="music-genre-icon" style="--g-tint:#6366f1;">
+                <svg class="ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2"/></svg>
+              </span>
+              <span class="music-genre-text">
+                <span class="music-genre-name">Deep Focus</span>
+                <span class="music-genre-sub">Pad Alpha pur, fără ritm</span>
+              </span>
+            </button>
+
+            <button type="button" class="music-genre-card" data-music-style="rain" role="radio" aria-checked="false">
+              <span class="music-genre-icon" style="--g-tint:#32ade6;">
+                <svg class="ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="M8 19v2M12 17v4M16 19v2"/></svg>
+              </span>
+              <span class="music-genre-text">
+                <span class="music-genre-name">Ploaie &amp; Tunet</span>
+                <span class="music-genre-sub">Ploaie caldă &amp; armonii</span>
+              </span>
+            </button>
+          </div>
+
+          <div class="ios-settings-group" style="margin-top:12px;">
+            <label class="ios-switch-row ios-group-row">
+              <div>
+                <div>Ambianță de fundal</div>
+                <div class="muted-text-xs">Murmur discret de cafenea, vinil sau ploaie fină</div>
+              </div>
+              <input type="checkbox" id="pref-ambience-toggle" checked>
+              <span class="ios-switch"></span>
+            </label>
+            <div class="ios-group-vol-row">
+              <div class="prefs-vol-row" style="margin-top:0;">
+                <span class="muted-text-xs" style="font-weight:600; color:var(--text);">Volum studio</span>
+                <span class="muted-text-xs" id="pref-music-vol-val" style="font-weight:700; color:var(--text);">35%</span>
+              </div>
+              <div class="ios-slider-row">
+                <svg class="ic-sm muted-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+                <div class="ios-glass-slider" id="music-vol-slider">
+                  <div class="ios-glass-slider-track">
+                    <div class="ios-glass-slider-fill" id="music-vol-fill" style="width:35%;"></div>
+                  </div>
+                  <div class="ios-glass-slider-thumb" id="music-vol-thumb" style="left:35%;">
+                    <div class="ios-glass-slider-lens" aria-hidden="true">
+                      <span class="ios-glass-slider-lens-bar" id="music-vol-lens-bar"></span>
+                    </div>
+                  </div>
+                  <input type="range" id="pref-music-vol" class="ios-range-native" min="5" max="100" step="1" value="35" aria-label="Volum studio muzică">
+                </div>
+                <svg class="ic-sm muted-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -662,6 +808,6 @@
   </div>
 
   <script src="data/subjects.js"></script>
-  <script src="app.js?v=20261206aa"></script>
+  <script src="app.js?v=20261206ad"></script>
 </body>
 </html>
