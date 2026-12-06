@@ -96,6 +96,10 @@
   const STUDY_PROG_KEY = 'grile_study_prog_v1';
   const CHAPTER_RESUME_KEY = 'grile_chapter_resume_v1';
   const IS_FILE = window.location.protocol === 'file:';
+  const IS_TOUCH_MOBILE = Boolean(
+    (window.matchMedia && window.matchMedia('(hover: none)').matches) ||
+    /Android/i.test(navigator.userAgent || '')
+  );
   let chapterStoreCache = null;
   let chapterStoreWriteTimer = null;
   let studyStoreCache = null;
@@ -1668,6 +1672,7 @@
   }
 
   function initLiquidLensSvgMaps() {
+    if (IS_TOUCH_MOBILE) return;
     const capMap = $('lg-capsule-map');
     const sliderMap = $('lg-slider-map');
     const dropMap = $('lg-droplet-map');
@@ -1818,15 +1823,15 @@
 
     let activePressed = null;
     document.addEventListener('pointerdown', (e) => {
-      const fxOn = document.body.classList.contains('liquid-fx-on');
       const target = e.target && e.target.closest ? e.target.closest(selector) : null;
       if (!target) return;
-      if (e.pointerType !== 'touch' || fxOn) {
+      if (e.pointerType !== 'touch' && !IS_TOUCH_MOBILE) {
+        const fxOn = document.body.classList.contains('liquid-fx-on');
         if (fxOn || !target.closest('.modal-backdrop')) {
           applyPos(target, e);
         }
+        spawnDropRipple(target, e.clientX, e.clientY);
       }
-      spawnDropRipple(target, e.clientX, e.clientY);
       if (!target.closest('.ios-switch-row') && !target.classList.contains('seg-btn') && !target.classList.contains('chip')) {
         triggerFeedback('tap');
       }
@@ -2554,6 +2559,10 @@
       cancelAnimationFrame(liquidLensRaf);
       liquidLensRaf = 0;
     }
+    if (IS_TOUCH_MOBILE) {
+      if (onDone) onDone();
+      return;
+    }
     const specs = [
       { el: $('lg-capsule-disp'), target: 20 },
       { el: $('lg-slider-disp'), target: 14 },
@@ -3234,6 +3243,7 @@
 
   let hubScrollRaf = 0;
   function updateHubScrollMotion() {
+    if (IS_TOUCH_MOBILE) return;
     const scroller = $('hub-scroll-area');
     if (!scroller || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const viewRect = scroller.getBoundingClientRect();
@@ -3257,6 +3267,7 @@
   }
 
   function bindHubScrollMotion() {
+    if (IS_TOUCH_MOBILE) return;
     const scroller = $('hub-scroll-area');
     if (!scroller) return;
     scroller.addEventListener('scroll', () => {
@@ -5985,6 +5996,7 @@
   }
 
   applyTheme(document.documentElement.classList.contains('dark'));
+  document.body.classList.toggle('mobile-perf', IS_TOUCH_MOBILE);
   initLiquidLensSvgMaps();
   applyLiquidFx((() => { try { return localStorage.getItem(LIQUID_FX_KEY) !== '0'; } catch (_) { return true; } })(), false);
   document.body.classList.toggle('hub-fixed-mode', appState.view === 'hub');

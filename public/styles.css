@@ -4069,19 +4069,208 @@ html:not(.dark) .ios-glass-slider-track {
   cursor: pointer;
 }
 
-/* Mobile WebView / Touch GPU Smoothness Overrides */
+/* Mobile WebView / Touch GPU 120Hz Smoothness Overrides (Samsung A55 / Android WebView) */
 @media (hover: none), (max-width: 768px) {
-  body.liquid-fx-on .seg-thumb,
-  body.liquid-fx-on .chip-row-loupe .chip-thumb,
-  body.liquid-fx-on .ios-switch::after,
-  body.liquid-fx-on .exam-exit-thumb {
-    backdrop-filter: blur(8px) saturate(180%);
-    -webkit-backdrop-filter: blur(8px) saturate(180%);
+  .ambient-orb {
+    filter: none !important;
+    animation: none !important;
+    opacity: 0.34;
   }
+  .orb-1 {
+    background: radial-gradient(circle, rgba(10, 132, 255, 0.32) 0%, rgba(94, 92, 230, 0.14) 44%, transparent 72%);
+  }
+  .orb-2 {
+    background: radial-gradient(circle, rgba(245, 158, 92, 0.26) 0%, rgba(191, 90, 242, 0.14) 44%, transparent 72%);
+  }
+  .orb-3 {
+    background: radial-gradient(circle, rgba(100, 210, 255, 0.18) 0%, rgba(191, 90, 242, 0.10) 44%, transparent 72%);
+  }
+  html:not(.dark) .orb-1 {
+    background: radial-gradient(circle, rgba(84, 174, 255, 0.30) 0%, rgba(145, 195, 255, 0.14) 44%, transparent 74%);
+  }
+  html:not(.dark) .orb-2 {
+    background: radial-gradient(circle, rgba(255, 205, 150, 0.28) 0%, rgba(196, 181, 253, 0.14) 44%, transparent 74%);
+  }
+
+  .hub-scroll-area {
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+
+  /* Avoid 25+ offscreen mask-composite & nested backdrop-filter passes on scrolling Android WebView surfaces */
+  .glass-card::before,
+  .glass-card::after,
+  .hero-morph-shell::before,
+  .hero-morph-plate::before,
+  .ios-btn::before,
+  .ios-btn::after,
+  .opt-btn::before,
+  .opt-btn::after,
+  .kpi-tile::before,
+  .kpi-tile::after,
+  .chapter-row-btn::before,
+  .chapter-row-btn::after,
+  .chip::before,
+  .chip::after,
+  .run-card::before,
+  .run-card::after,
+  .exp-box::before,
+  .music-hero-card::before,
+  .music-genre-card::before,
+  .ios-settings-modal::before,
+  .seg-thumb::before,
+  .chip-thumb::before,
+  .glass-pill-btn::before,
+  .glass-pill-btn::after,
+  .icon-glass-btn::before,
+  .icon-glass-btn::after,
+  .account-pill-btn::before,
+  .account-pill-btn::after {
+    display: none !important;
+  }
+
+  .glass-card,
+  .subject-rect-card,
+  .study-cta-card,
+  .chapter-row-btn,
+  .kpi-tile,
+  .run-card,
+  .exp-box,
+  .opt-btn,
+  .ios-btn,
+  .chip,
+  .pill-tag,
+  .hud-pill,
+  .study-deck-bar,
+  .ios-pill-toggle,
+  .hero-morph-shell,
+  .hero-morph-plate,
+  .glass-modal,
+  .glass-sheet,
+  .exam-exit-modal,
+  .segmented-control,
+  .seg-thumb,
+  .chip-row-loupe .chip-thumb,
+  .ios-switch::after,
+  .exam-exit-thumb,
+  .ios-glass-slider.is-dragging .ios-glass-slider-thumb {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  /* Keep lightweight frosted blur strictly on sticky floating chrome & active modal backdrop */
+  .glass-pill-btn,
+  .icon-glass-btn,
+  .account-pill-btn {
+    backdrop-filter: blur(8px) saturate(165%) !important;
+    -webkit-backdrop-filter: blur(8px) saturate(165%) !important;
+  }
+  .modal-backdrop {
+    backdrop-filter: blur(7px) !important;
+    -webkit-backdrop-filter: blur(7px) !important;
+  }
+
+  /* Identical calibrated iOS 27 Glass palette across Top-Level Cards & Hero Morph (Dark + Light) */
+  html.dark .glass-card,
+  html.dark .subject-rect-card,
+  html.dark .study-cta-card,
+  html.dark .chapter-row-btn,
+  html.dark .hero-morph-shell:not(.hero-morph-shell-bare):not(.hero-morph-shell-modal),
+  html.dark .hero-morph-plate {
+    background: linear-gradient(158deg, rgba(38, 41, 52, 0.80) 0%, rgba(22, 24, 32, 0.86) 55%, rgba(16, 17, 23, 0.90) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.19);
+    box-shadow:
+      0 12px 26px rgba(0, 0, 0, 0.36),
+      inset 0 1px 0 rgba(255, 255, 255, 0.28),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+  }
+  html.dark body.liquid-fx-on .glass-card,
+  html.dark body.liquid-fx-on .subject-rect-card,
+  html.dark body.liquid-fx-on .study-cta-card,
+  html.dark body.liquid-fx-on .chapter-row-btn,
+  html.dark body.liquid-fx-on .hero-morph-shell:not(.hero-morph-shell-bare):not(.hero-morph-shell-modal),
+  html.dark body.liquid-fx-on .hero-morph-plate {
+    border-color: rgba(185, 230, 255, 0.26);
+    box-shadow:
+      0 14px 30px rgba(0, 0, 0, 0.40),
+      inset 0 1.25px 0 rgba(255, 255, 255, 0.38),
+      inset 1px 0 0 rgba(130, 228, 255, 0.24),
+      inset 0 -1px 0 rgba(255, 200, 140, 0.16);
+  }
+  html.dark .kpi-tile,
+  html.dark .run-card {
+    background: linear-gradient(160deg, rgba(255, 255, 255, 0.095) 0%, rgba(255, 255, 255, 0.035) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+
+  html:not(.dark) .glass-card,
+  html:not(.dark) .subject-rect-card,
+  html:not(.dark) .study-cta-card,
+  html:not(.dark) .chapter-row-btn,
+  html:not(.dark) .hero-morph-shell:not(.hero-morph-shell-bare):not(.hero-morph-shell-modal),
+  html:not(.dark) .hero-morph-plate {
+    background: linear-gradient(158deg, rgba(255, 255, 255, 0.90) 0%, rgba(246, 250, 255, 0.82) 56%, rgba(255, 255, 255, 0.88) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.96);
+    box-shadow:
+      0 10px 24px rgba(15, 32, 74, 0.085),
+      inset 0 1.25px 0 rgba(255, 255, 255, 1),
+      inset 0 -1px 0 rgba(105, 200, 255, 0.16);
+  }
+  html:not(.dark) body.liquid-fx-on .glass-card,
+  html:not(.dark) body.liquid-fx-on .subject-rect-card,
+  html:not(.dark) body.liquid-fx-on .study-cta-card,
+  html:not(.dark) body.liquid-fx-on .chapter-row-btn,
+  html:not(.dark) body.liquid-fx-on .hero-morph-shell:not(.hero-morph-shell-bare):not(.hero-morph-shell-modal),
+  html:not(.dark) body.liquid-fx-on .hero-morph-plate {
+    border-color: rgba(255, 255, 255, 0.98);
+    box-shadow:
+      0 12px 28px rgba(15, 32, 74, 0.09),
+      inset 0 1.5px 0 #ffffff,
+      inset 1px 0 0 rgba(120, 210, 255, 0.34),
+      inset 0 -1px 0 rgba(255, 195, 130, 0.22);
+  }
+  html:not(.dark) .kpi-tile,
+  html:not(.dark) .run-card {
+    background: linear-gradient(160deg, rgba(255, 255, 255, 0.84) 0%, rgba(244, 248, 255, 0.64) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.94);
+    box-shadow: 0 4px 12px rgba(15, 32, 74, 0.05), inset 0 1px 0 #ffffff;
+  }
+
+  html.dark body.liquid-fx-on .glass-modal,
+  html.dark body.liquid-fx-on .glass-sheet,
+  html.dark body.liquid-fx-on .exam-exit-modal,
+  html.dark body.liquid-fx-on .hero-morph-shell.hero-morph-shell-modal {
+    background: linear-gradient(155deg, rgba(34, 37, 48, 0.92) 0%, rgba(18, 20, 27, 0.96) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow:
+      0 20px 44px rgba(0, 0, 0, 0.56),
+      inset 0 1px 0 rgba(255, 255, 255, 0.36);
+  }
+  html:not(.dark) body.liquid-fx-on .glass-modal,
+  html:not(.dark) body.liquid-fx-on .glass-sheet,
+  html:not(.dark) body.liquid-fx-on .exam-exit-modal,
+  html:not(.dark) body.liquid-fx-on .hero-morph-shell.hero-morph-shell-modal {
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.94) 0%, rgba(246, 250, 255, 0.88) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.98);
+    box-shadow:
+      0 18px 42px rgba(15, 32, 74, 0.14),
+      inset 0 1.25px 0 #ffffff;
+  }
+
   .hero-morph-shell,
   .question-card {
     backface-visibility: hidden;
     -webkit-backface-visibility: hidden;
+  }
+  body.liquid-fx-morphing :is(.opt-btn, .nav-cell, .chapter-row-btn, .kpi-tile, .run-card) {
+    animation: none !important;
+  }
+  html.dark body.liquid-fx-on :is(.glass-pill-btn, .icon-glass-btn, .account-pill-btn, .chip:not(.active), .opt-btn:not(.selected):not(.correct):not(.wrong), .ios-btn:not(.ios-btn-primary):not(.ios-btn-danger):not(.ios-btn-exam-red):not(.ios-btn-amber)) {
+    border-color: rgba(255, 255, 255, 0.22);
+  }
+  html:not(.dark) body.liquid-fx-on :is(.glass-pill-btn, .icon-glass-btn, .account-pill-btn, .chip:not(.active), .opt-btn:not(.selected):not(.correct):not(.wrong), .ios-btn:not(.ios-btn-primary):not(.ios-btn-danger):not(.ios-btn-exam-red):not(.ios-btn-amber)) {
+    border-color: rgba(255, 255, 255, 0.94);
   }
 }
 
