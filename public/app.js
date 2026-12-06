@@ -8,14 +8,44 @@
   const LIQUID_FX_KEY = 'grile_liquid_fx';
   const SOUND_KEY = 'grile_sound_fx';
   const HAPTIC_KEY = 'grile_haptic_fx';
+  const MUSIC_KEY = 'grile_music_fx';
+  const MUSIC_STYLE_KEY = 'grile_music_style';
+  const MUSIC_VOL_KEY = 'grile_music_vol';
+  const AUTO_NEXT_KEY = 'grile_auto_next_fx';
   let soundEnabled = (() => { try { return localStorage.getItem(SOUND_KEY) !== '0'; } catch (_) { return true; } })();
   let hapticEnabled = (() => { try { return localStorage.getItem(HAPTIC_KEY) !== '0'; } catch (_) { return true; } })();
+  let musicEnabled = (() => { try { return localStorage.getItem(MUSIC_KEY) === '1'; } catch (_) { return false; } })();
+  let musicStyle = (() => {
+    try {
+      const v = localStorage.getItem(MUSIC_STYLE_KEY);
+      return v === 'piano' || v === 'rain' ? v : 'lofi';
+    } catch (_) { return 'lofi'; }
+  })();
+  let musicVolume = (() => {
+    try {
+      const n = Number(localStorage.getItem(MUSIC_VOL_KEY));
+      return Number.isFinite(n) && n >= 0.05 && n <= 1 ? n : 0.35;
+    } catch (_) { return 0.35; }
+  })();
+  let autoNextEnabled = (() => { try { return localStorage.getItem(AUTO_NEXT_KEY) === '1'; } catch (_) { return false; } })();
   let audioCtx = null;
+  let audioNoiseBuffer = null;
+  let alarmMasterGain = null;
+  let alarmTimers = [];
+  let musicSchedulerId = 0;
+  let musicMasterGain = null;
+  let musicRainNode = null;
+  let musicStepIdx = 0;
+  let autoNextTimerId = 0;
   const OFFLINE_DB_KEY = 'grile_offline_db_v1';
   const CHAPTER_PROG_KEY = 'grile_chapter_quiz_v1';
+  const STUDY_PROG_KEY = 'grile_study_prog_v1';
+  const CHAPTER_RESUME_KEY = 'grile_chapter_resume_v1';
   const IS_FILE = window.location.protocol === 'file:';
   let chapterStoreCache = null;
   let chapterStoreWriteTimer = null;
+  let studyStoreCache = null;
+  let resumeStoreCache = null;
   let examExitDrag = null;
   let examExitProgress = 0;
   let examExitMaxTravel = 0;
@@ -97,46 +127,41 @@
     };
   }
 
-  function getCompletedSet(key) {
-    const p = getSubjProgress(key);
-    return new Set([...p.masteredIds, ...p.wrongIds, ...p.studiedIds]);
-  }
-
   function getChapterScopeKey() {
-    if (!appState.user) return null;
+    if (!appState.user) return 'guest';
     if (appState.user.provider === 'google' && appState.user.email) {
       return 'g:' + String(appState.user.email).toLowerCase();
     }
     return appState.user.username
       ? ('u:' + String(appState.user.username).toLowerCase())
-      : null;
+      : 'guest';
+  }
+
+  function readJsonStore(storageKey, cachedObj) {
+    if (cachedObj) return cachedObj;
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch (_) {}
+    return {};
   }
 
   function readChapterStore() {
     if (chapterStoreCache) return chapterStoreCache;
-    try {
-      const raw = localStorage.getItem(CHAPTER_PROG_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') {
-          if (Object.prototype.hasOwnProperty.call(parsed, 'guest')) {
-            delete parsed.guest;
-            try { localStorage.setItem(CHAPTER_PROG_KEY, JSON.stringify(parsed)); } catch (_) {}
-          }
-          chapterStoreCache = parsed;
-          return chapterStoreCache;
-        }
-      }
-    } catch (_) {}
-    chapterStoreCache = {};
+    chapterStoreCache = readJsonStore(CHAPTER_PROG_KEY, null);
     return chapterStoreCache;
   }
 
   function writeChapterStore(store) {
-    if (store && Object.prototype.hasOwnProperty.call(store, 'guest')) delete store.guest;
-    chapterStoreCache = store;
-    if (chapterStoreWriteTimer) clearTimeout(chapterStoreWriteTimer);
-    chapterStoreWriteTimer = setTimeout(flushChapterStore, 120);
+    chapterStoreCache = store || {};
+    if (chapterStoreWriteTimer) {
+      clearTimeout(chapterStoreWriteTimer);
+      chapterStoreWriteTimer = null;
+    }
+    try { localStorage.setItem(CHAPTER_PROG_KEY, JSON.stringify(chapterStoreCache)); } catch (_) {}
   }
 
   function flushChapterStore() {
@@ -144,16 +169,77 @@
       clearTimeout(chapterStoreWriteTimer);
       chapterStoreWriteTimer = null;
     }
-    try { localStorage.setItem(CHAPTER_PROG_KEY, JSON.stringify(chapterStoreCache || {})); } catch (_) {}
+    try { localStorage.setItem(CHAPTER_PROG_KEY, JSON.stringify(chapterStoreCache || readChapterStore())); } catch (_) {}
+  }
+
+  function readStudyStore() {
+    if (studyStoreCache) return studyStoreCache;
+    studyStoreCache = readJsonStore(STUDY_PROG_KEY, null);
+    return studyStoreCache;
+  }
+
+  function writeStudyStore(store) {
+    studyStoreCache = store || {};
+    try { localStorage.setItem(STUDY_PROG_KEY, JSON.stringify(studyStoreCache)); } catch (_) {}
+  }
+
+  function readResumeStore() {
+    if (resumeStoreCache) return resumeStoreCache;
+    resumeStoreCache = readJsonStore(CHAPTER_RESUME_KEY, null);
+    return resumeStoreCache;
+  }
+
+  function writeResumeStore(store) {
+    resumeStoreCache = store || {};
+    try { localStorage.setItem(CHAPTER_RESUME_KEY, JSON.stringify(resumeStoreCache)); } catch (_) {}
+  }
+
+  function getResumeQuestionId(modeKey, subjectKey, category) {
+    if (!category) return null;
+    const scopeKey = getChapterScopeKey();
+    const store = readResumeStore();
+    const val = store?.[scopeKey]?.[modeKey]?.[subjectKey]?.[category];
+    return typeof val === 'number' ? val : null;
+  }
+
+  function setResumeQuestionId(modeKey, subjectKey, category, qId) {
+    if (!category) return;
+    const scopeKey = getChapterScopeKey();
+    const store = readResumeStore();
+    if (!store[scopeKey] || typeof store[scopeKey] !== 'object') store[scopeKey] = {};
+    if (!store[scopeKey][modeKey] || typeof store[scopeKey][modeKey] !== 'object') store[scopeKey][modeKey] = {};
+    if (!store[scopeKey][modeKey][subjectKey] || typeof store[scopeKey][modeKey][subjectKey] !== 'object') {
+      store[scopeKey][modeKey][subjectKey] = {};
+    }
+    if (qId === null || qId === undefined) {
+      delete store[scopeKey][modeKey][subjectKey][category];
+    } else {
+      store[scopeKey][modeKey][subjectKey][category] = qId;
+    }
+    writeResumeStore(store);
+  }
+
+  function getStudyAnsweredSet(subjectKey) {
+    const scopeKey = getChapterScopeKey();
+    const store = readStudyStore();
+    const localIds = store?.[scopeKey]?.[subjectKey];
+    const set = new Set(Array.isArray(localIds) ? localIds : []);
+    if (appState.user) {
+      getSubjProgress(subjectKey).studiedIds.forEach((id) => set.add(id));
+    }
+    return set;
+  }
+
+  function getCompletedSet(key) {
+    const p = getSubjProgress(key);
+    return new Set([...p.masteredIds, ...p.wrongIds, ...p.studiedIds, ...getStudyAnsweredSet(key)]);
   }
 
   function getChapterAnsweredSet(subjectKey) {
     const scopeKey = getChapterScopeKey();
-    if (!scopeKey) return new Set();
     const store = readChapterStore();
-    const scope = store[scopeKey];
-    const ids = scope && Array.isArray(scope[subjectKey]) ? scope[subjectKey] : [];
-    return new Set(ids);
+    const ids = store?.[scopeKey]?.[subjectKey];
+    return new Set(Array.isArray(ids) ? ids : []);
   }
 
   function flushChapterProgress() {
@@ -166,7 +252,6 @@
 
   function markChapterQuestionAnswered(subjectKey, qId, isCorrect) {
     const scopeKey = getChapterScopeKey();
-    if (!scopeKey || !appState.user) return;
     const store = readChapterStore();
     if (!store[scopeKey] || typeof store[scopeKey] !== 'object') store[scopeKey] = {};
     const curIds = Array.isArray(store[scopeKey][subjectKey]) ? store[scopeKey][subjectKey] : [];
@@ -176,6 +261,7 @@
       writeChapterStore(store);
     }
 
+    if (!appState.user) return;
     if (!appState.progress[subjectKey]) {
       appState.progress[subjectKey] = { masteredIds: [], wrongIds: [], studiedIds: [], bestPct: null, sessionsCount: 0 };
     }
@@ -199,21 +285,67 @@
     }, 250);
   }
 
-  function resetChapterQuestions(subjectKey, questionIdsOrNull) {
+  function resetChapterQuestions(subjectKey, questionIdsOrNull, categoryOrNull) {
     const scopeKey = getChapterScopeKey();
-    if (!scopeKey) return;
     const store = readChapterStore();
     const scope = store[scopeKey];
-    if (!scope || !Array.isArray(scope[subjectKey])) return;
-
-    if (questionIdsOrNull === null || questionIdsOrNull === undefined) {
-      delete scope[subjectKey];
-    } else {
-      const toRemove = questionIdsOrNull instanceof Set ? questionIdsOrNull : new Set(questionIdsOrNull);
-      scope[subjectKey] = scope[subjectKey].filter((id) => !toRemove.has(id));
-      if (scope[subjectKey].length === 0) delete scope[subjectKey];
+    if (scope && Array.isArray(scope[subjectKey])) {
+      if (questionIdsOrNull === null || questionIdsOrNull === undefined) {
+        delete scope[subjectKey];
+      } else {
+        const toRemove = questionIdsOrNull instanceof Set ? questionIdsOrNull : new Set(questionIdsOrNull);
+        scope[subjectKey] = scope[subjectKey].filter((id) => !toRemove.has(id));
+        if (scope[subjectKey].length === 0) delete scope[subjectKey];
+      }
+      writeChapterStore(store);
     }
-    writeChapterStore(store);
+    if (categoryOrNull) {
+      setResumeQuestionId('quiz', subjectKey, categoryOrNull, null);
+    } else if (questionIdsOrNull === null || questionIdsOrNull === undefined) {
+      const rStore = readResumeStore();
+      if (rStore?.[scopeKey]?.quiz?.[subjectKey]) {
+        delete rStore[scopeKey].quiz[subjectKey];
+        writeResumeStore(rStore);
+      }
+    }
+  }
+
+  function resetStudyQuestions(subjectKey, questionIdsOrNull, categoryOrNull) {
+    const scopeKey = getChapterScopeKey();
+    const store = readStudyStore();
+    const scope = store[scopeKey];
+    const toRemove = questionIdsOrNull === null || questionIdsOrNull === undefined
+      ? null
+      : (questionIdsOrNull instanceof Set ? questionIdsOrNull : new Set(questionIdsOrNull));
+
+    if (scope && Array.isArray(scope[subjectKey])) {
+      if (!toRemove) {
+        delete scope[subjectKey];
+      } else {
+        scope[subjectKey] = scope[subjectKey].filter((id) => !toRemove.has(id));
+        if (scope[subjectKey].length === 0) delete scope[subjectKey];
+      }
+      writeStudyStore(store);
+    }
+
+    if (categoryOrNull) {
+      setResumeQuestionId('study', subjectKey, categoryOrNull, null);
+    } else if (!toRemove) {
+      const rStore = readResumeStore();
+      if (rStore?.[scopeKey]?.study?.[subjectKey]) {
+        delete rStore[scopeKey].study[subjectKey];
+        writeResumeStore(rStore);
+      }
+    }
+
+    if (appState.user && appState.progress[subjectKey]) {
+      if (!toRemove) {
+        appState.progress[subjectKey].studiedIds = [];
+      } else {
+        appState.progress[subjectKey].studiedIds = (appState.progress[subjectKey].studiedIds || []).filter((id) => !toRemove.has(id));
+      }
+      syncProgressToServer(subjectKey);
+    }
   }
 
   function formatSec(s) {
@@ -968,18 +1100,14 @@
     const navLeft = document.querySelector('.nav-left');
     const brand = $('nav-brand');
     const back = $('btn-nav-back');
-    const brandWasHidden = brand.classList.contains('hidden');
-    const backWasHidden = back.classList.contains('hidden');
-
-    const navLeftRect = navLeft.getBoundingClientRect();
+    navLeft.classList.remove('hero-nav-crossfade');
     brand.classList.remove('hidden');
     back.classList.remove('hidden');
+    const navLeftRect = navLeft.getBoundingClientRect();
     const brandRect = brand.getBoundingClientRect();
     const backRect = back.getBoundingClientRect();
     const width = Math.ceil(Math.max(brandRect.width, backRect.width));
     const height = Math.max(navLeftRect.height, brandRect.height, backRect.height);
-    if (brandWasHidden) brand.classList.add('hidden');
-    if (backWasHidden) back.classList.add('hidden');
 
     if (prefersReducedMotion()) {
       brand.classList.toggle('hidden', toSubject);
@@ -990,8 +1118,6 @@
     navLeft.style.setProperty('--hero-nav-width', width + 'px');
     navLeft.style.setProperty('--hero-nav-height', height.toFixed(2) + 'px');
     navLeft.classList.add('hero-nav-crossfade');
-    brand.classList.remove('hidden');
-    back.classList.remove('hidden');
 
     const outgoing = toSubject ? brand : back;
     const incoming = toSubject ? back : brand;
@@ -1697,8 +1823,7 @@
     try { localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light'); } catch (_) {}
   }
 
-  function getAudioCtx() {
-    if (!soundEnabled) return null;
+  function ensureAudioCtx() {
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return null;
@@ -1710,7 +1835,31 @@
     }
   }
 
-  function playTone(ctx, startOffset, freqStart, freqEnd, durSec, peakGain, wave) {
+  function getAudioCtx() {
+    if (!soundEnabled) return null;
+    return ensureAudioCtx();
+  }
+
+  function getNoiseBuffer(ctx) {
+    if (audioNoiseBuffer && audioNoiseBuffer.sampleRate === ctx.sampleRate) {
+      return audioNoiseBuffer;
+    }
+    const len = Math.floor(ctx.sampleRate * 2);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.99765 * b0 + white * 0.099046;
+      b1 = 0.96300 * b1 + white * 0.296516;
+      b2 = 0.57000 * b2 + white * 1.052691;
+      data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.1848) * 0.14));
+    }
+    audioNoiseBuffer = buf;
+    return buf;
+  }
+
+  function playTone(ctx, startOffset, freqStart, freqEnd, durSec, peakGain, wave, destNode, filterFreq) {
     const now = ctx.currentTime + startOffset;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -1720,12 +1869,38 @@
       osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + durSec);
     }
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(peakGain, now + Math.min(0.006, durSec * 0.25));
+    gain.gain.exponentialRampToValueAtTime(peakGain, now + Math.min(0.005, durSec * 0.22));
     gain.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
+    if (filterFreq) {
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(filterFreq, now);
+      osc.connect(lp);
+      lp.connect(gain);
+    } else {
+      osc.connect(gain);
+    }
+    gain.connect(destNode || ctx.destination);
     osc.start(now);
-    osc.stop(now + durSec + 0.01);
+    osc.stop(now + durSec + 0.015);
+  }
+
+  function playNoiseClick(ctx, startOffset, durSec, centerFreq, qVal, peakGain, destNode) {
+    const now = ctx.currentTime + startOffset;
+    const src = ctx.createBufferSource();
+    src.buffer = getNoiseBuffer(ctx);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(centerFreq, now);
+    filter.Q.setValueAtTime(qVal || 2.2, now);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(peakGain, now + Math.min(0.0025, durSec * 0.3));
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(destNode || ctx.destination);
+    src.start(now, Math.random() * 0.6, durSec + 0.01);
   }
 
   function playSoundFx(kind) {
@@ -1733,25 +1908,214 @@
     if (!ctx) return;
     try {
       if (kind === 'tap') {
-        playTone(ctx, 0, 480, 720, 0.026, 0.042, 'sine');
+        // Authentic iOS crisp acoustic micro-tock (short damped transient + wooden/glass snap)
+        playNoiseClick(ctx, 0, 0.012, 2400, 1.8, 0.075);
+        playTone(ctx, 0, 1040, 410, 0.020, 0.068, 'sine');
       } else if (kind === 'toggle') {
-        playTone(ctx, 0, 340, 610, 0.036, 0.052, 'sine');
+        // Apple Switch crisp dual-stage click
+        playNoiseClick(ctx, 0, 0.014, 2800, 2.0, 0.075);
+        playTone(ctx, 0, 620, 1280, 0.026, 0.055, 'sine');
       } else if (kind === 'swipe') {
-        playTone(ctx, 0, 270, 430, 0.032, 0.030, 'sine');
+        // Silky air swipe + delicate glass tick
+        playNoiseClick(ctx, 0, 0.045, 920, 1.1, 0.048);
+        playTone(ctx, 0.004, 1480, 880, 0.022, 0.028, 'sine');
       } else if (kind === 'ok') {
-        playTone(ctx, 0, 523.25, 523.25, 0.085, 0.052, 'sine');
-        playTone(ctx, 0.048, 783.99, 783.99, 0.13, 0.055, 'sine');
+        // Apple Pay / iOS warm crystal confirmation chime
+        playNoiseClick(ctx, 0, 0.010, 3200, 2.5, 0.035);
+        playTone(ctx, 0, 587.33, 587.33, 0.09, 0.058, 'sine');
+        playTone(ctx, 0.045, 880.00, 880.00, 0.14, 0.064, 'sine');
+        playTone(ctx, 0.045, 1760.00, 1760.00, 0.11, 0.018, 'sine');
       } else if (kind === 'wrong') {
-        playTone(ctx, 0, 196, 128, 0.095, 0.055, 'triangle');
+        // Gentle Apple low muted double-thud (warm, never harsh)
+        playTone(ctx, 0, 198, 138, 0.075, 0.068, 'triangle', null, 520);
+        playTone(ctx, 0.062, 162, 118, 0.095, 0.056, 'triangle', null, 460);
       } else if (kind === 'morph') {
-        playTone(ctx, 0, 440, 660, 0.075, 0.042, 'sine');
-        playTone(ctx, 0.035, 659.25, 880, 0.11, 0.038, 'sine');
+        // Soft VisionOS airy glass bloom
+        playTone(ctx, 0, 440, 587.33, 0.070, 0.032, 'sine');
+        playTone(ctx, 0.028, 880, 1174.66, 0.110, 0.024, 'sine');
       } else if (kind === 'done') {
-        playTone(ctx, 0, 523.25, 523.25, 0.08, 0.045, 'sine');
-        playTone(ctx, 0.055, 659.25, 659.25, 0.09, 0.048, 'sine');
-        playTone(ctx, 0.11, 783.99, 783.99, 0.16, 0.055, 'sine');
+        // Tasteful celebratory Apple triad chime
+        playTone(ctx, 0, 523.25, 523.25, 0.095, 0.048, 'sine');
+        playTone(ctx, 0.055, 659.25, 659.25, 0.110, 0.052, 'sine');
+        playTone(ctx, 0.110, 783.99, 783.99, 0.145, 0.058, 'sine');
+        playTone(ctx, 0.165, 1046.50, 1046.50, 0.240, 0.062, 'sine');
       }
     } catch (_) {}
+  }
+
+  function stopTimerAlarm() {
+    alarmTimers.forEach((id) => clearTimeout(id));
+    alarmTimers = [];
+    if (alarmMasterGain && audioCtx) {
+      try {
+        const now = audioCtx.currentTime;
+        alarmMasterGain.gain.cancelScheduledValues(now);
+        alarmMasterGain.gain.setValueAtTime(alarmMasterGain.gain.value || 0.001, now);
+        alarmMasterGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.03);
+      } catch (_) {}
+    }
+    const stopBtn = $('btn-stop-alarm');
+    if (stopBtn) stopBtn.classList.add('hidden');
+  }
+
+  function startTimerAlarm() {
+    stopTimerAlarm();
+    if (!soundEnabled) return;
+    const ctx = ensureAudioCtx();
+    if (!ctx) return;
+    try {
+      if (!alarmMasterGain) {
+        alarmMasterGain = ctx.createGain();
+        alarmMasterGain.connect(ctx.destination);
+      }
+      const now = ctx.currentTime;
+      alarmMasterGain.gain.cancelScheduledValues(now);
+      alarmMasterGain.gain.setValueAtTime(1, now);
+
+      const stopBtn = $('btn-stop-alarm');
+      if (stopBtn) stopBtn.classList.remove('hidden');
+
+      const playPhrase = () => {
+        if (!soundEnabled) { stopTimerAlarm(); return; }
+        const c = ensureAudioCtx();
+        if (!c || !alarmMasterGain) return;
+        // Clean Apple Reflection-inspired rising 3-note chime repeated twice per cycle
+        playTone(c, 0, 880, 880, 0.14, 0.085, 'sine', alarmMasterGain);
+        playTone(c, 0.12, 1108.73, 1108.73, 0.14, 0.085, 'sine', alarmMasterGain);
+        playTone(c, 0.24, 1318.51, 1318.51, 0.24, 0.095, 'sine', alarmMasterGain);
+        playTone(c, 0.48, 880, 880, 0.13, 0.075, 'sine', alarmMasterGain);
+        playTone(c, 0.60, 1318.51, 1318.51, 0.28, 0.090, 'sine', alarmMasterGain);
+      };
+
+      [0, 1450, 2900, 4350].forEach((delayMs) => {
+        alarmTimers.push(setTimeout(playPhrase, delayMs));
+      });
+      alarmTimers.push(setTimeout(() => {
+        const btn = $('btn-stop-alarm');
+        if (btn) btn.classList.add('hidden');
+      }, 5400));
+    } catch (_) {}
+  }
+
+  function syncMusicVisualState() {
+    const brand = $('nav-brand');
+    if (brand) brand.classList.toggle('is-music-playing', Boolean(musicEnabled));
+  }
+
+  function stopStudyMusic(immediate) {
+    if (musicSchedulerId) {
+      clearInterval(musicSchedulerId);
+      musicSchedulerId = 0;
+    }
+    if (musicRainNode) {
+      try { musicRainNode.stop(); } catch (_) {}
+      musicRainNode = null;
+    }
+    if (musicMasterGain && audioCtx) {
+      try {
+        const now = audioCtx.currentTime;
+        musicMasterGain.gain.cancelScheduledValues(now);
+        musicMasterGain.gain.setValueAtTime(Math.max(0.0001, musicMasterGain.gain.value || 0.001), now);
+        musicMasterGain.gain.exponentialRampToValueAtTime(0.0001, now + (immediate ? 0.04 : 0.26));
+      } catch (_) {}
+    }
+    syncMusicVisualState();
+  }
+
+  function scheduleMusicChord(ctx, dest) {
+    if (!musicEnabled || !dest) return;
+    if (musicStyle === 'rain') {
+      // Rain texture runs continuously; add a gentle warm floating harmonic pulse every 4 beats
+      const padFreqs = [220, 277.18, 329.63, 440];
+      const f = padFreqs[musicStepIdx % padFreqs.length];
+      playTone(ctx, 0.1, f, f, 3.6, 0.025, 'sine', dest, 700);
+      playTone(ctx, 0.2, f * 1.5, f * 1.5, 3.4, 0.015, 'sine', dest, 820);
+      musicStepIdx++;
+      return;
+    }
+
+    const isPiano = musicStyle === 'piano';
+    const prog = isPiano
+      ? [
+          [174.61, 261.63, 329.63, 440.00, 523.25], // Fmaj7
+          [164.81, 246.94, 329.63, 392.00, 493.88], // Em7
+          [146.83, 220.00, 293.66, 349.23, 440.00], // Dm7
+          [130.81, 196.00, 261.63, 329.63, 392.00]  // Cmaj7
+        ]
+      : [
+          [146.83, 220.00, 261.63, 329.63, 440.00], // Dm9 warm Lo-Fi
+          [116.54, 174.61, 220.00, 293.66, 349.23], // Bbmaj7
+          [174.61, 261.63, 329.63, 392.00, 523.25], // Fmaj9
+          [130.81, 196.00, 246.94, 329.63, 440.00]  // Cmaj9
+        ];
+
+    const chord = prog[musicStepIdx % prog.length];
+    const barDur = isPiano ? 3.2 : 3.6;
+
+    // Warm root + chord voicing through soft lowpass
+    chord.forEach((freq, i) => {
+      const delay = isPiano ? i * 0.26 : i * 0.07;
+      const dur = isPiano ? Math.max(1.5, barDur - delay + 0.5) : barDur - 0.15;
+      const gainVal = i === 0 ? 0.052 : (isPiano ? 0.042 : 0.036);
+      playTone(ctx, delay, freq, freq, dur, gainVal, 'sine', dest, isPiano ? 1450 : 1050);
+    });
+
+    // Subtle upper sparkle note halfway through bar
+    const topNote = chord[(musicStepIdx % 2 === 0) ? 4 : 3] * (isPiano ? 2 : 1);
+    playTone(ctx, barDur * 0.52, topNote, topNote, 1.35, 0.022, 'sine', dest, 1250);
+    musicStepIdx++;
+  }
+
+  function startStudyMusic() {
+    stopStudyMusic(true);
+    if (!musicEnabled) return;
+    const ctx = ensureAudioCtx();
+    if (!ctx) return;
+    try {
+      if (!musicMasterGain) {
+        musicMasterGain = ctx.createGain();
+        musicMasterGain.connect(ctx.destination);
+      }
+      const now = ctx.currentTime;
+      musicMasterGain.gain.cancelScheduledValues(now);
+      musicMasterGain.gain.setValueAtTime(0.0001, now);
+      musicMasterGain.gain.exponentialRampToValueAtTime(Math.max(0.04, musicVolume * 0.55), now + 0.45);
+
+      if (musicStyle === 'rain') {
+        const src = ctx.createBufferSource();
+        src.buffer = getNoiseBuffer(ctx);
+        src.loop = true;
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(1250, now);
+        const rainGain = ctx.createGain();
+        rainGain.gain.setValueAtTime(0.24, now);
+        src.connect(lp);
+        lp.connect(rainGain);
+        rainGain.connect(musicMasterGain);
+        src.start(now);
+        musicRainNode = src;
+      }
+
+      const intervalMs = musicStyle === 'piano' ? 3200 : 3600;
+      scheduleMusicChord(ctx, musicMasterGain);
+      musicSchedulerId = setInterval(() => {
+        if (!musicEnabled) { stopStudyMusic(); return; }
+        const c = ensureAudioCtx();
+        if (c && musicMasterGain) scheduleMusicChord(c, musicMasterGain);
+      }, intervalMs);
+      syncMusicVisualState();
+    } catch (_) {}
+  }
+
+  function updateMusicVolume(vol) {
+    musicVolume = Math.max(0.05, Math.min(1, vol));
+    try { localStorage.setItem(MUSIC_VOL_KEY, String(musicVolume)); } catch (_) {}
+    if (musicMasterGain && audioCtx && musicEnabled) {
+      try {
+        musicMasterGain.gain.setTargetAtTime(Math.max(0.03, musicVolume * 0.55), audioCtx.currentTime, 0.06);
+      } catch (_) {}
+    }
   }
 
   function triggerHaptic(kind) {
@@ -1764,6 +2128,7 @@
       else if (kind === 'wrong') navigator.vibrate(24);
       else if (kind === 'morph') navigator.vibrate([8, 22, 10]);
       else if (kind === 'done') navigator.vibrate([12, 28, 18]);
+      else if (kind === 'alarm') navigator.vibrate([45, 70, 45, 70, 60]);
     } catch (_) {}
   }
 
@@ -2215,8 +2580,12 @@
     }
     if (prevView === 'study' && viewName !== 'study') flushStudyProgress();
     if (prevView === 'quiz' && viewName !== 'quiz') {
+      if (autoNextTimerId) { clearTimeout(autoNextTimerId); autoNextTimerId = 0; }
       stopQuizTimer();
       flushChapterProgress();
+    }
+    if (prevView === 'summary' && viewName !== 'summary') {
+      stopTimerAlarm();
     }
 
     appState.view = viewName;
@@ -2350,8 +2719,8 @@
   // ---------------- HUB ----------------
   function renderHub(skipBubbles) {
     const loggedIn = Boolean(appState.user);
-    $('hub-kicker').textContent = loggedIn ? ('CONT ACTIV · ' + appState.user.username.toUpperCase()) : 'SESIUNE EXAMENE';
-    $('hub-title').textContent = loggedIn ? ('Bun venit, ' + appState.user.username) : 'Alege materia';
+    $('hub-kicker').textContent = loggedIn ? ('CONT ACTIV · ' + appState.user.username.toUpperCase()) : 'SESIUNE EXAMENE · JAVA';
+    $('hub-title').textContent = loggedIn ? ('Bun venit, ' + appState.user.username) : 'Programare Java';
 
     const stack = $('hub-subjects');
     stack.innerHTML = '';
@@ -2624,12 +2993,8 @@
     syncModeUI();
 
     // Study & Swipe CTA subtitle
-    if (loggedIn) {
-      const studiedSet = new Set(getSubjProgress(s.key).studiedIds);
-      $('study-cta-sub').textContent = 'Parcurse în studiu: ' + studiedSet.size + ' / ' + total + ' · Cu explicații & swipe';
-    } else {
-      $('study-cta-sub').textContent = 'Pe capitole, răspuns corect și explicație completă';
-    }
+    const studyCount = getStudyAnsweredSet(s.key).size;
+    $('study-cta-sub').textContent = 'Parcurse în studiu: ' + studyCount + ' / ' + total + ' · Cu reluare & swipe';
 
     // Quiz pe capitole CTA subtitle
     const chapAnswered = getChapterAnsweredSet(s.key).size;
@@ -2776,10 +3141,13 @@
       row.setAttribute('tabindex', '0');
       row.setAttribute('data-chapter-category', cat);
 
-      const badgeCls = done >= total ? 'pill-tag done-pill' : 'pill-tag';
+      const badgeCls = done >= total
+        ? 'pill-tag done-pill'
+        : (done > 0 ? 'pill-tag resume-pill' : 'pill-tag');
+      const remCount = Math.max(0, total - done);
       const badgeTxt = done >= total
-        ? ('Completat ✓ (' + total + ' / ' + total + ' rezolvate)')
-        : (done + ' / ' + total + ' rezolvate');
+        ? ('Completat ✓ (' + total + ' / ' + total + ')')
+        : (done > 0 ? ('Continuă · ' + remCount + ' rămase (' + done + '/' + total + ')') : ('0 / ' + total + ' rezolvate'));
 
       row.innerHTML =
         '<div class="chapter-row-top">' +
@@ -2795,7 +3163,8 @@
       if (resetBtn) {
         resetBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          resetChapterQuestions(s.key, catQuestions.map((q) => q.id));
+          triggerFeedback('toggle');
+          resetChapterQuestions(s.key, catQuestions.map((q) => q.id), cat);
           renderChaptersMenu();
         });
       }
@@ -2815,18 +3184,50 @@
     }
   }
 
-  function buildChapterBtn(title, total, done, showProgress, accent, onClick) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'chapter-row-btn';
-    b.setAttribute('data-study-category', title);
+  function buildChapterBtn(title, total, done, showProgress, accent, onClick, onReset) {
+    const row = document.createElement('div');
+    row.className = 'chapter-row-btn';
+    row.setAttribute('role', 'button');
+    row.setAttribute('tabindex', '0');
+    row.setAttribute('data-study-category', title);
     const pct = total ? Math.round((done / total) * 100) : 0;
-    const badgeText = showProgress ? (done + ' / ' + total + ' parcurse') : (total + ' grile');
-    b.innerHTML =
-      '<div class="chapter-row-top"><span>' + escapeHtml(title) + '</span><span class="pill-tag">' + badgeText + '</span></div>' +
+    const rem = Math.max(0, total - done);
+    const badgeCls = showProgress
+      ? (done >= total ? 'pill-tag done-pill' : (done > 0 ? 'pill-tag resume-pill' : 'pill-tag'))
+      : 'pill-tag';
+    const badgeText = !showProgress
+      ? (total + ' grile')
+      : (done >= total
+        ? ('Completat ✓ (' + total + ' / ' + total + ')')
+        : (done > 0 ? ('Continuă · ' + rem + ' rămase (' + done + '/' + total + ')') : ('0 / ' + total + ' parcurse')));
+
+    row.innerHTML =
+      '<div class="chapter-row-top">' +
+        '<span>' + escapeHtml(title) + '</span>' +
+        '<div class="chapter-row-actions">' +
+          '<span class="' + badgeCls + '">' + escapeHtml(badgeText) + '</span>' +
+          (showProgress && done > 0 && onReset ? '<button type="button" class="chapter-reset-btn" aria-label="Resetează capitolul">Resetează</button>' : '') +
+        '</div>' +
+      '</div>' +
       (showProgress ? '<div class="ios-progress-track"><div class="ios-progress-fill" style="width:' + pct + '%; background:' + accent + '"></div></div>' : '');
-    b.addEventListener('click', onClick);
-    return b;
+
+    const resetBtn = row.querySelector('.chapter-reset-btn');
+    if (resetBtn && onReset) {
+      resetBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        triggerFeedback('toggle');
+        onReset();
+      });
+    }
+
+    row.addEventListener('click', onClick);
+    row.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onClick();
+      }
+    });
+    return row;
   }
 
   // ---------------- QUIZ SESSION & DUAL TIMERS ----------------
@@ -2861,10 +3262,12 @@
     const answeredSet = getChapterAnsweredSet(s.key);
     let remaining = catQuestions.filter((q) => !answeredSet.has(q.id));
     if (remaining.length === 0) {
-      resetChapterQuestions(s.key, catQuestions.map((q) => q.id));
+      resetChapterQuestions(s.key, catQuestions.map((q) => q.id), cat);
       remaining = [...catQuestions];
     }
-    startSession(remaining, cat, false, 'practice', false, 'ordered', launchElement);
+    const resumeId = getResumeQuestionId('quiz', s.key, cat);
+    const startAtIdx = resumeId !== null ? Math.max(0, remaining.findIndex((q) => q.id === resumeId)) : 0;
+    startSession(remaining, cat, false, 'practice', false, 'ordered', launchElement, startAtIdx);
   }
 
   function startSavedWrong() {
@@ -2875,7 +3278,9 @@
     startSession(list, 'Greșeli salvate (' + list.length + ')', false, 'practice', true, 'wrong', $('btn-start-wrong'));
   }
 
-  function startSession(questionsList, label, shufOpts, mode, withTimer, runModeOverride, launchElement) {
+  function startSession(questionsList, label, shufOpts, mode, withTimer, runModeOverride, launchElement, initialIdx) {
+    if (autoNextTimerId) { clearTimeout(autoNextTimerId); autoNextTimerId = 0; }
+    stopTimerAlarm();
     const cardSnap = captureCardShellMorph(launchElement);
     stopQuizTimer();
     const items = questionsList.map((q) => {
@@ -2892,6 +3297,7 @@
 
     const isExam = mode === 'exam';
     const timeLimitSec = isExam ? items.length * 60 : null;
+    const clampedIdx = Math.max(0, Math.min(Number(initialIdx) || 0, Math.max(0, items.length - 1)));
 
     appState.activeSession = {
       subjectKey: appState.subjectKey,
@@ -2900,7 +3306,7 @@
       runMode: runModeOverride || mode,
       originCategory: runModeOverride === 'ordered' ? label : null,
       items,
-      idx: 0,
+      idx: clampedIdx,
       withTimer: isExam ? true : withTimer,
       elapsedSec: 0,
       timeLimitSec,
@@ -2958,6 +3364,9 @@
     const item = ses.items[ses.idx];
     const q = item.q;
     const total = ses.items.length;
+    if (ses.runMode === 'ordered' && ses.originCategory && item.selectedIdx === null) {
+      setResumeQuestionId('quiz', ses.subjectKey, ses.originCategory, q.id);
+    }
 
     let ok = 0, bad = 0, ans = 0;
     for (const it of ses.items) {
@@ -3090,6 +3499,7 @@
           cell.className = 'nav-cell';
           cell.textContent = String(i + 1);
           cell.addEventListener('click', () => {
+            if (autoNextTimerId) { clearTimeout(autoNextTimerId); autoNextTimerId = 0; }
             ses.idx = i;
             closeMapSheet();
             renderQuiz();
@@ -3119,11 +3529,32 @@
     if (!ses || ses.finished) return;
     const item = ses.items[ses.idx];
     if (ses.mode === 'practice' && item.selectedIdx !== null) return;
+    if (autoNextTimerId) {
+      clearTimeout(autoNextTimerId);
+      autoNextTimerId = 0;
+    }
     item.selectedIdx = sel;
     if (ses.runMode === 'ordered') {
       markChapterQuestionAnswered(ses.subjectKey, item.q.id, sel === item.correctIdx);
+      const nextUnansIdx = findSmartNextQuizIdx(ses);
+      const nextUnansItem = nextUnansIdx !== null ? ses.items[nextUnansIdx] : null;
+      setResumeQuestionId(
+        'quiz',
+        ses.subjectKey,
+        ses.originCategory,
+        nextUnansItem && nextUnansItem.selectedIdx === null ? nextUnansItem.q.id : null
+      );
     }
     renderQuiz({ justPicked: sel });
+    if (autoNextEnabled && ses.mode === 'practice' && sel === item.correctIdx) {
+      const targetSes = ses;
+      const targetIdx = ses.idx;
+      autoNextTimerId = setTimeout(() => {
+        autoNextTimerId = 0;
+        if (appState.view !== 'quiz' || appState.activeSession !== targetSes || targetSes.finished || targetSes.idx !== targetIdx) return;
+        goQuizDelta(1);
+      }, 680);
+    }
   }
 
   function toggleFlag() {
@@ -3152,6 +3583,7 @@
   function goQuizDelta(delta) {
     const ses = appState.activeSession;
     if (!ses || ses.finished) return;
+    if (autoNextTimerId) { clearTimeout(autoNextTimerId); autoNextTimerId = 0; }
     if (delta < 0 && ses.idx > 0) {
       appState.quizSwipe.animateStep(-1, () => {
         ses.idx--;
@@ -3188,7 +3620,13 @@
       }
     }
     ses.finished = true;
-    triggerFeedback('done');
+    if (autoNextTimerId) { clearTimeout(autoNextTimerId); autoNextTimerId = 0; }
+    if (timedOut) {
+      triggerHaptic('alarm');
+      startTimerAlarm();
+    } else {
+      triggerFeedback('done');
+    }
     if (!$('exam-exit-backdrop').classList.contains('hidden')) closeExamExitModal();
     stopQuizTimer();
     closeMapSheet();
@@ -3385,12 +3823,13 @@
 
   function renderStudyChapters(keepComposed) {
     const s = getSubject();
-    const loggedIn = Boolean(appState.user);
-    const studiedSet = loggedIn ? new Set(getSubjProgress(s.key).studiedIds) : null;
+    const studiedSet = getStudyAnsweredSet(s.key);
     const onlyCode = $('study-only-code').checked;
     const query = ($('study-search').value || '').trim().toLowerCase();
 
     $('study-subj-title').textContent = 'Study & Swipe — ' + s.shortName;
+    const resetAllBtn = $('btn-reset-all-study');
+    if (resetAllBtn) resetAllBtn.classList.toggle('hidden', studiedSet.size === 0);
 
     const searchRes = $('study-search-results');
     const basePool = onlyCode ? s.questions.filter((q) => Boolean(q.code)) : s.questions;
@@ -3413,7 +3852,7 @@
         '</div>';
       const openFilteredBtn = $('btn-study-open-filtered');
       if (openFilteredBtn) {
-      openFilteredBtn.addEventListener('click', () => openStudyDeck(matches, 'Rezultate căutare', 0, openFilteredBtn));
+        openFilteredBtn.addEventListener('click', () => openStudyDeck(matches, 'Rezultate căutare', 0, openFilteredBtn));
       }
     } else {
       searchRes.classList.add('hidden');
@@ -3423,7 +3862,7 @@
     const doneByCat = {};
     for (const q of s.questions) {
       counts[q.category] = (counts[q.category] || 0) + 1;
-      if (studiedSet && studiedSet.has(q.id)) {
+      if (studiedSet.has(q.id)) {
         doneByCat[q.category] = (doneByCat[q.category] || 0) + 1;
       }
     }
@@ -3432,21 +3871,52 @@
     const listEl = $('study-chapters-list');
     listEl.innerHTML = '';
 
+    const openStudyCategory = (pool, label, btnEl) => {
+      const curDone = getStudyAnsweredSet(s.key);
+      let remaining = pool.filter((q) => !curDone.has(q.id));
+      if (remaining.length === 0) {
+        resetStudyQuestions(s.key, pool.map((q) => q.id), label);
+        remaining = [...pool];
+      }
+      const resumeId = getResumeQuestionId('study', s.key, label);
+      const startAt = resumeId !== null ? Math.max(0, remaining.findIndex((q) => q.id === resumeId)) : 0;
+      openStudyDeck(remaining, label, startAt, btnEl);
+    };
+
     let allChaptersButton;
-    allChaptersButton = buildChapterBtn('Toate capitolele', s.questions.length, studiedSet ? studiedSet.size : 0, loggedIn, s.accent, () => {
-      openStudyDeck([...s.questions], 'Toate capitolele', 0, allChaptersButton);
-    });
+    allChaptersButton = buildChapterBtn(
+      'Toate capitolele',
+      s.questions.length,
+      studiedSet.size,
+      true,
+      s.accent,
+      () => openStudyCategory(s.questions, 'Toate capitolele', allChaptersButton),
+      () => {
+        resetStudyQuestions(s.key, null, null);
+        renderStudyChapters();
+      }
+    );
     listEl.appendChild(allChaptersButton);
 
     for (const cat of cats) {
+      const catQuestions = s.questions.filter((q) => q.category === cat);
       let categoryButton;
-      categoryButton = buildChapterBtn(cat, counts[cat], doneByCat[cat] || 0, loggedIn, s.accent, () => {
-        openStudyDeck(s.questions.filter((q) => q.category === cat), cat, 0, categoryButton);
-      });
+      categoryButton = buildChapterBtn(
+        cat,
+        counts[cat],
+        doneByCat[cat] || 0,
+        true,
+        s.accent,
+        () => openStudyCategory(catQuestions, cat, categoryButton),
+        () => {
+          resetStudyQuestions(s.key, catQuestions.map((q) => q.id), cat);
+          renderStudyChapters();
+        }
+      );
       listEl.appendChild(categoryButton);
     }
     if (!keepComposed) {
-      cascadeBubbles($('study-chapters-panel'), '#study-chapters-panel > .glass-card, #study-search-results:not(.hidden), #study-chapters-list .chapter-row-btn', 0, { stepMs: 22, duration: 205 });
+      cascadeBubbles($('study-chapters-panel'), '#study-chapters-panel > .glass-card, #study-search-results:not(.hidden), #study-chapters-list .chapter-row-btn', 0, { stepMs: 20, duration: 195 });
     }
   }
 
@@ -3546,7 +4016,25 @@
     stNextBtn.textContent = allStudySeen ? 'Finalizează →' : 'Următoarea →';
     stNextBtn.disabled = !allStudySeen && findSmartNextStudyIdx(st) === null;
 
-    markStudiedQuestion(q.id);
+    if (st.catLabel && st.catLabel !== 'Rezultate căutare') {
+      setResumeQuestionId('study', appState.subjectKey, st.catLabel, q.id);
+    }
+  }
+
+  function advanceStudyFromCurrent(nextIdx) {
+    const st = appState.study;
+    const curQ = st.list[st.idx];
+    if (curQ) markStudiedQuestion(curQ.id);
+    if (nextIdx === null || nextIdx === undefined) {
+      if (st.catLabel && st.catLabel !== 'Rezultate căutare') {
+        setResumeQuestionId('study', appState.subjectKey, st.catLabel, null);
+      }
+      flushStudyProgress();
+      showStudyChapters();
+      return;
+    }
+    st.idx = nextIdx;
+    renderStudyCard(true);
   }
 
   function goStudyDelta(delta) {
@@ -3561,21 +4049,29 @@
     }
     const allStudySeen = st.seenIndices && st.seenIndices.size >= st.list.length;
     if (allStudySeen) {
-      flushStudyProgress();
-      showStudyChapters();
+      advanceStudyFromCurrent(null);
       return;
     }
     const nextIdx = findSmartNextStudyIdx(st);
     if (nextIdx === null) return;
     appState.studySwipe.animateStep(1, () => {
-      st.idx = nextIdx;
-      renderStudyCard(true);
+      advanceStudyFromCurrent(nextIdx);
     });
   }
 
   function markStudiedQuestion(qId) {
-    if (!appState.user) return;
     const key = appState.subjectKey;
+    const scopeKey = getChapterScopeKey();
+    const sStore = readStudyStore();
+    if (!sStore[scopeKey] || typeof sStore[scopeKey] !== 'object') sStore[scopeKey] = {};
+    const curList = Array.isArray(sStore[scopeKey][key]) ? sStore[scopeKey][key] : [];
+    if (!curList.includes(qId)) {
+      curList.push(qId);
+      sStore[scopeKey][key] = curList;
+      writeStudyStore(sStore);
+    }
+
+    if (!appState.user) return;
     if (!appState.progress[key]) {
       appState.progress[key] = { masteredIds: [], wrongIds: [], studiedIds: [], bestPct: null, sessionsCount: 0 };
     }
@@ -3586,7 +4082,7 @@
       appState.study.saveTimer = setTimeout(() => {
         appState.study.saveTimer = null;
         syncProgressToServer(key);
-      }, 1000);
+      }, 600);
     }
   }
 
@@ -3609,9 +4105,13 @@
   }
 
   async function resetSubjectProgress() {
-    if (!appState.user) return;
     const key = appState.subjectKey;
-    resetChapterQuestions(key, null);
+    resetChapterQuestions(key, null, null);
+    resetStudyQuestions(key, null, null);
+    if (!appState.user) {
+      renderSubjectMenu();
+      return;
+    }
     try {
       const res = await apiRequest('/api/progress?subject=' + encodeURIComponent(key), { method: 'DELETE' });
       appState.progress = res.progress || {};
@@ -3730,10 +4230,10 @@
       cardEl.classList.add('is-card-animating');
       const curDx = typeof startDx === 'number' ? startDx : 0;
       const exitX = Math.abs(curDx) > 20 ? (curDx - dir * 88) : (-dir * 46);
-      const exitDur = Math.abs(curDx) > 20 ? 75 : 70;
+      const exitDur = Math.abs(curDx) > 20 ? 65 : 58;
 
       cardEl.style.transition = 'transform ' + exitDur + 'ms cubic-bezier(0.32, 0.72, 0, 1), opacity ' + exitDur + 'ms ease';
-      cardEl.style.transform = 'translate3d(' + exitX.toFixed(1) + 'px, 0, 0) scale(0.98)';
+      cardEl.style.transform = 'translate3d(' + exitX.toFixed(1) + 'px, 0, 0) scale(0.982)';
       cardEl.style.opacity = '0';
 
       exitTimer = setTimeout(() => {
@@ -3745,10 +4245,10 @@
         }
         cardEl.classList.add('is-card-animating');
         cardEl.style.transition = 'none';
-        cardEl.style.transform = 'translate3d(' + (dir * 26) + 'px, 0, 0) scale(0.985)';
+        cardEl.style.transform = 'translate3d(' + (dir * 22) + 'px, 0, 0) scale(0.986)';
         cardEl.style.opacity = '0';
         void cardEl.offsetWidth;
-        cardEl.style.transition = 'transform 165ms cubic-bezier(0.22, 1, 0.36, 1), opacity 145ms ease-out';
+        cardEl.style.transition = 'transform 165ms cubic-bezier(0.22, 1.12, 0.36, 1), opacity 135ms ease-out';
         cardEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
         cardEl.style.opacity = '1';
         enterTimer = setTimeout(() => {
@@ -4215,9 +4715,9 @@
     }).join('');
     listEl.querySelectorAll('[data-jidx]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        st.idx = Number(btn.getAttribute('data-jidx'));
+        const targetIdx = Number(btn.getAttribute('data-jidx'));
         closeBackdrop($('study-jump-backdrop'));
-        renderStudyCard();
+        advanceStudyFromCurrent(targetIdx);
       });
     });
     cascadeBubbles(listEl, '.study-jump-item');
@@ -4530,14 +5030,11 @@
   async function handleLogout() {
     try { await apiRequest('/api/auth/logout', { method: 'POST' }); } catch (_) {}
     stopQuizTimer();
+    stopTimerAlarm();
     appState.activeSession = null;
     appState.user = null;
     appState.progress = {};
     appState.runs = [];
-    if (chapterStoreCache && Object.prototype.hasOwnProperty.call(chapterStoreCache, 'guest')) {
-      delete chapterStoreCache.guest;
-      writeChapterStore(chapterStoreCache);
-    }
     writeToken('');
     $('auth-username').value = '';
     $('auth-password').value = '';
@@ -4548,12 +5045,49 @@
     renderCurrentView(true);
   }
 
-  function openPrefsModal(launchElement) {
+  function syncMusicVolSliderUI() {
+    const volInp = $('pref-music-vol');
+    const volVal = $('pref-music-vol-val');
+    const pct = Math.round(musicVolume * 100);
+    if (volInp) {
+      volInp.value = String(pct);
+      volInp.style.setProperty('--range-pct', pct + '%');
+    }
+    if (volVal) volVal.textContent = pct + '%';
+  }
+
+  function syncPrefsUI(immediateLoupe) {
     const sToggle = $('pref-sound-toggle');
     const hToggle = $('pref-haptic-toggle');
+    const mToggle = $('pref-music-toggle');
+    const aToggle = $('pref-autonext-toggle');
+    const mCollapse = $('pref-music-collapse');
+    const styleChips = $('music-style-chips');
     if (sToggle) sToggle.checked = soundEnabled;
     if (hToggle) hToggle.checked = hapticEnabled;
+    if (mToggle) mToggle.checked = musicEnabled;
+    if (aToggle) aToggle.checked = autoNextEnabled;
+    if (mCollapse) {
+      mCollapse.classList.toggle('is-collapsed', !musicEnabled);
+      mCollapse.setAttribute('aria-hidden', musicEnabled ? 'false' : 'true');
+    }
+    if (styleChips) {
+      styleChips.querySelectorAll('.chip').forEach((chip) => {
+        chip.classList.toggle('active', chip.getAttribute('data-music-style') === musicStyle);
+      });
+      syncChipRowLoupe(styleChips, Boolean(immediateLoupe));
+    }
+    syncMusicVolSliderUI();
+    syncMusicVisualState();
+  }
+
+  function openPrefsModal(launchElement) {
+    syncPrefsUI(true);
     openBackdrop($('prefs-backdrop'), launchElement);
+    requestAnimationFrame(() => {
+      const styleChips = $('music-style-chips');
+      if (styleChips) syncChipRowLoupe(styleChips, true);
+    });
   }
   function closePrefsModal(instant) { closeBackdrop($('prefs-backdrop'), instant); }
 
@@ -4592,7 +5126,11 @@
       $('pref-sound-toggle').addEventListener('change', (e) => {
         soundEnabled = Boolean(e.target.checked);
         try { localStorage.setItem(SOUND_KEY, soundEnabled ? '1' : '0'); } catch (_) {}
-        if (soundEnabled) playSoundFx('ok');
+        if (!soundEnabled) {
+          stopTimerAlarm();
+        } else {
+          playSoundFx('ok');
+        }
       });
     }
     if ($('pref-haptic-toggle')) {
@@ -4602,15 +5140,69 @@
         if (hapticEnabled) triggerHaptic('ok');
       });
     }
+    if ($('pref-music-toggle')) {
+      $('pref-music-toggle').addEventListener('change', (e) => {
+        musicEnabled = Boolean(e.target.checked);
+        try { localStorage.setItem(MUSIC_KEY, musicEnabled ? '1' : '0'); } catch (_) {}
+        syncPrefsUI(true);
+        if (musicEnabled) startStudyMusic();
+        else stopStudyMusic();
+        triggerFeedback('toggle');
+      });
+    }
+    if ($('pref-autonext-toggle')) {
+      $('pref-autonext-toggle').addEventListener('change', (e) => {
+        autoNextEnabled = Boolean(e.target.checked);
+        try { localStorage.setItem(AUTO_NEXT_KEY, autoNextEnabled ? '1' : '0'); } catch (_) {}
+        triggerFeedback('toggle');
+      });
+    }
+    if ($('music-style-chips')) {
+      const styleRow = $('music-style-chips');
+      initChipRowDrag(styleRow);
+      styleRow.querySelectorAll('.chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          const nextStyle = chip.getAttribute('data-music-style') || 'lofi';
+          musicStyle = nextStyle;
+          try { localStorage.setItem(MUSIC_STYLE_KEY, musicStyle); } catch (_) {}
+          syncPrefsUI(false);
+          triggerPop(chip, 'anim-pop');
+          triggerFeedback('toggle');
+          if (musicEnabled) startStudyMusic();
+        });
+      });
+    }
+    if ($('pref-music-vol')) {
+      $('pref-music-vol').addEventListener('input', (e) => {
+        const pct = Math.max(5, Math.min(100, Number(e.target.value) || 35));
+        updateMusicVolume(pct / 100);
+        syncMusicVolSliderUI();
+      });
+    }
+    if ($('btn-stop-alarm')) {
+      $('btn-stop-alarm').addEventListener('click', () => {
+        stopTimerAlarm();
+        triggerFeedback('tap');
+      });
+    }
     if ($('btn-close-install-help')) $('btn-close-install-help').addEventListener('click', () => closeInstallHelpModal());
     if ($('btn-dismiss-install-help')) $('btn-dismiss-install-help').addEventListener('click', () => closeInstallHelpModal());
     if ($('install-help-backdrop')) $('install-help-backdrop').addEventListener('click', (e) => { if (e.target === $('install-help-backdrop')) closeInstallHelpModal(); });
     document.addEventListener('change', (e) => {
       const inp = e.target;
-      if (inp && inp.id !== 'pref-sound-toggle' && inp.id !== 'pref-haptic-toggle' && inp.closest && inp.closest('.ios-switch-row')) {
+      if (inp && !['pref-sound-toggle', 'pref-haptic-toggle', 'pref-music-toggle', 'pref-autonext-toggle'].includes(inp.id) && inp.closest && inp.closest('.ios-switch-row')) {
         triggerFeedback('toggle');
       }
     });
+    if (musicEnabled) {
+      const unlockMusicOnce = () => {
+        document.removeEventListener('pointerdown', unlockMusicOnce);
+        document.removeEventListener('keydown', unlockMusicOnce);
+        if (musicEnabled && !musicSchedulerId) startStudyMusic();
+      };
+      document.addEventListener('pointerdown', unlockMusicOnce, { passive: true });
+      document.addEventListener('keydown', unlockMusicOnce);
+    }
     $('btn-nav-back').addEventListener('click', handleBack);
     bindExamExitSlider();
     $('btn-close-exam-exit').addEventListener('click', () => closeExamExitModal());
@@ -4647,9 +5239,17 @@
     $('btn-open-study').addEventListener('click', () => openStudy($('btn-open-study')));
     $('btn-open-chapters').addEventListener('click', () => openChaptersMenu('fwd', $('btn-open-chapters')));
     $('btn-reset-all-chapters').addEventListener('click', () => {
-      resetChapterQuestions(appState.subjectKey, null);
+      triggerFeedback('toggle');
+      resetChapterQuestions(appState.subjectKey, null, null);
       renderChaptersMenu();
     });
+    if ($('btn-reset-all-study')) {
+      $('btn-reset-all-study').addEventListener('click', () => {
+        triggerFeedback('toggle');
+        resetStudyQuestions(appState.subjectKey, null, null);
+        renderStudyChapters();
+      });
+    }
 
     $('btn-q-prev').addEventListener('click', () => goQuizDelta(-1));
     $('btn-q-next').addEventListener('click', () => goQuizDelta(1));
@@ -4709,6 +5309,7 @@
       },
       (dir) => {
         const ses = appState.activeSession;
+        if (autoNextTimerId) { clearTimeout(autoNextTimerId); autoNextTimerId = 0; }
         if (dir < 0) {
           ses.idx--;
           renderQuiz({ skipCardCascade: true });
@@ -4738,8 +5339,7 @@
         } else {
           const nextIdx = findSmartNextStudyIdx(st);
           if (nextIdx !== null) {
-            st.idx = nextIdx;
-            renderStudyCard(true);
+            advanceStudyFromCurrent(nextIdx);
           }
         }
       }
@@ -4787,6 +5387,18 @@
         syncAllSegmentedThumbs(true);
       });
     }, { passive: true });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        flushChapterStore();
+        flushStudyProgress();
+        flushChapterProgress();
+      }
+    });
+    window.addEventListener('pagehide', () => {
+      flushChapterStore();
+      flushStudyProgress();
+      flushChapterProgress();
+    });
     window.addEventListener('beforeunload', () => {
       flushChapterStore();
       flushStudyProgress();

@@ -1,7 +1,7 @@
 {
-  "name": "Platformă Grile — Java & IP",
+  "name": "Platformă Grile — Programare Java",
   "short_name": "Grile Java",
-  "description": "Simulare examen, practică cu timer și Study & Swipe pentru Java și Ingineria Programării.",
+  "description": "Simulare examen, practică cu timer și Study & Swipe pentru Programare Java.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

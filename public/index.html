@@ -11,7 +11,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
-  <title>Platformă Grile — Java &amp; Ingineria Programării</title>
+  <title>Platformă Grile — Programare Java</title>
   <script>
     (function () {
       try {
@@ -26,7 +26,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261203aa">
+  <link rel="stylesheet" href="styles.css?v=20261206aa">
 </head>
 <body>
   <svg id="liquid-glass-svg" width="0" height="0" style="position:fixed;width:0;height:0;pointer-events:none;opacity:0;" aria-hidden="true">
@@ -67,7 +67,7 @@
           <span class="brand-dot"></span>
           <div>
             <div class="brand-title" id="top-title">Platformă Grile</div>
-            <div class="brand-sub" id="top-sub">Pregătire Examene</div>
+            <div class="brand-sub" id="top-sub">Programare Java</div>
           </div>
         </button>
       </div>
@@ -96,9 +96,9 @@
     <!-- 1. MAIN HUB -->
     <section id="view-hub" class="view">
       <div class="hub-hero">
-        <div class="hero-kicker" id="hub-kicker">SESIUNE EXAMENE</div>
-        <h1 class="hero-title" id="hub-title">Alege materia</h1>
-        <p class="hero-desc" id="hub-desc">Selectează o disciplină pentru simulare examen, practică cu timer sau Study &amp; Swipe pe capitole.</p>
+        <div class="hero-kicker" id="hub-kicker">SESIUNE EXAMENE · JAVA</div>
+        <h1 class="hero-title" id="hub-title">Programare Java</h1>
+        <p class="hero-desc" id="hub-desc">Simulare examen, practică cu timer, Quiz pe capitole și Study &amp; Swipe cu reluare automată.</p>
       </div>
 
       <div id="hub-scroll-area" class="hub-scroll-area">
@@ -295,10 +295,11 @@
     <section id="view-summary" class="view hidden">
       <div id="sum-timeout-banner" class="timeout-banner glass-card hidden">
         <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-        <div>
+        <div style="flex:1 1 auto;">
           <strong>Timpul a expirat!</strong>
           <div class="muted-text-sm">Examenul s-a încheiat automat la 00:00 și răspunsurile selectate au fost notate.</div>
         </div>
+        <button id="btn-stop-alarm" class="ios-btn ios-btn-danger ios-btn-sm hidden" type="button">Oprește alarma</button>
       </div>
 
       <div class="glass-card summary-hero">
@@ -346,8 +347,11 @@
       <!-- Sub-view A: Chapter selector + Search -->
       <div id="study-chapters-panel">
         <div class="glass-card" style="margin-bottom: 14px;">
-          <h2 class="section-h2" id="study-subj-title" style="margin-bottom: 6px;">Study &amp; Swipe</h2>
-          <p class="muted-text-sm" style="margin-bottom: 12px;">Alege capitolul dorit pentru a răsfoi grilele cu swipe, răspunsul corect și explicația completă.</p>
+          <div class="card-head-row" style="align-items: flex-start; flex-wrap: wrap; margin-bottom: 6px;">
+            <h2 class="section-h2" id="study-subj-title">Study &amp; Swipe</h2>
+            <button id="btn-reset-all-study" class="ios-btn ios-btn-ghost ios-btn-sm hidden" type="button">Resetează studiul</button>
+          </div>
+          <p class="muted-text-sm" style="margin-bottom: 12px;">Alege capitolul dorit. Progresul se salvează automat și continui exact de unde ai rămas, doar cu grilele neparcurse.</p>
           <div class="study-filter-bar">
             <input type="search" id="study-search" class="ios-input" placeholder="Caută în enunț, cod sau variante...">
             <label class="ios-pill-toggle">
@@ -571,13 +575,13 @@
     </div>
   </div>
 
-  <!-- Preferences Modal (Sound & Vibration) -->
+  <!-- Preferences Modal (Sound, Vibration & Study Music) -->
   <div id="prefs-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="prefs-modal-title">
     <div class="glass-modal">
       <div class="modal-head" style="align-items: flex-start;">
         <div>
-          <h3 class="modal-title" id="prefs-modal-title">Preferințe tactile</h3>
-          <div class="muted-text-xs" style="margin-top: 3px;">Personalizează sunetele și vibrațiile aplicației.</div>
+          <h3 class="modal-title" id="prefs-modal-title">Preferințe &amp; Audio</h3>
+          <div class="muted-text-xs" style="margin-top: 3px;">Sunete Apple, feedback haptic și muzică de studiu.</div>
         </div>
         <button id="btn-close-prefs" class="icon-glass-btn" type="button" aria-label="Închide">
           <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
@@ -586,8 +590,8 @@
       <div class="toggle-group" style="margin: 10px 0 4px;">
         <label class="ios-switch-row">
           <div>
-            <div>Sunete tactile</div>
-            <div class="muted-text-xs">Sunet tip picătură la atingeri și răspunsuri</div>
+            <div>Sunete tactile &amp; alarmă</div>
+            <div class="muted-text-xs">Efecte Apple la atingeri, carduri și final de timp</div>
           </div>
           <input type="checkbox" id="pref-sound-toggle" checked>
           <span class="ios-switch"></span>
@@ -598,6 +602,39 @@
             <div class="muted-text-xs">Feedback tactil scurt pe telefon</div>
           </div>
           <input type="checkbox" id="pref-haptic-toggle" checked>
+          <span class="ios-switch"></span>
+        </label>
+        <label class="ios-switch-row">
+          <div>
+            <div>Muzică de studiu</div>
+            <div class="muted-text-xs">Ambient calm sintetizat offline pentru concentrare</div>
+          </div>
+          <input type="checkbox" id="pref-music-toggle">
+          <span class="ios-switch"></span>
+        </label>
+        <div id="pref-music-collapse" class="sim-settings-collapse is-collapsed" style="margin-bottom:0;">
+          <div class="sim-settings-inner">
+            <div class="prefs-music-box">
+              <div class="field-label" style="margin-top:0;">STIL AMBIENT</div>
+              <div id="music-style-chips" class="chip-row chip-row-loupe">
+                <button type="button" class="chip active" data-music-style="lofi">Lo-Fi Cald</button>
+                <button type="button" class="chip" data-music-style="piano">Pian Calm</button>
+                <button type="button" class="chip" data-music-style="rain">Ploaie Fină</button>
+              </div>
+              <div class="prefs-vol-row">
+                <span class="muted-text-xs">Volum muzică</span>
+                <span class="muted-text-xs" id="pref-music-vol-val" style="font-weight:700; color:var(--text);">35%</span>
+              </div>
+              <input type="range" id="pref-music-vol" class="ios-range" min="5" max="100" step="1" value="35" aria-label="Volum muzică de studiu">
+            </div>
+          </div>
+        </div>
+        <label class="ios-switch-row">
+          <div>
+            <div>Avans automat (Practică)</div>
+            <div class="muted-text-xs">Trece la următoarea grilă după răspuns corect</div>
+          </div>
+          <input type="checkbox" id="pref-autonext-toggle">
           <span class="ios-switch"></span>
         </label>
       </div>
@@ -625,6 +662,6 @@
   </div>
 
   <script src="data/subjects.js"></script>
-  <script src="app.js?v=20261203aa"></script>
+  <script src="app.js?v=20261206aa"></script>
 </body>
 </html>
